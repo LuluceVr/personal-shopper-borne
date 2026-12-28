@@ -51,7 +51,7 @@ const THEMES = {
 };
 
 /* « le plus doux », « autre chose » : n'a de sens qu'avec le reste de l'échange, que seul le conseiller connaît. */
-const RELATIF = /\b(plus|moins|autres?|pareil|encore|merci|celui|celle|lequel|laquelle|oui|non)\b/i;
+const RELATIF = /\b(plus|moins|autres?|pareil|encore|merci|celui|celle|lequel|laquelle|oui|non|more|less|other|another|else|yes|thanks|otra|otro|menos|gracias)\b/i;
 const estCourt = (texte) => texte.split(/\s+/).length <= 3;
 
 const listeTextes = (valeur, max, longueur) =>

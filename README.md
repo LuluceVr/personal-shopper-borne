@@ -6,7 +6,9 @@ Borne tactile de magasin (1280×800) hébergée sur Netlify, avec un catalogue S
 | --- | --- |
 | `public/index.html`, `public/borne.js` | Écran de la borne : avatar, conseils, Test Express, bon de caisse, QR codes |
 | `public/admin.html`, `public/admin.js`, `public/csv.js` | Administration du catalogue et imports CSV |
-| `netlify/functions/chat.js` | Conseil IA, garde-fous et voix |
+| `public/textes.js` | Textes de l'écran en français, anglais et espagnol (drapeaux) |
+| `netlify/functions/chat.js` | Conseil IA, réaction aux gestes dans le panier, garde-fous et voix |
+| `netlify/functions/fiche.js` | Texte improvisé de la fiche d'un article |
 | `netlify/functions/suggestions.js` | Bande défilante : articles proches de l'envie touchée, du texte saisi ou des idées gardées |
 | `netlify/functions/admin-products.js` | API d'administration, protégée par `ADMIN_PASSWORD` |
 | `netlify/functions/inspirations.js` | Idées du Test Express |

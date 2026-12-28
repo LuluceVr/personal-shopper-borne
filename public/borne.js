@@ -9,7 +9,12 @@
   const DELAI_EFFACEMENT_S = 30;
   const OCTETS_PAR_QR = 900;    /* au-delà, le QR devient trop dense pour un smartphone */
 
-  const ACCUEIL = "Bienvenue dans notre boutique ! Je suis votre **Personal Shopper**. Dites-moi votre envie, je vous guide avec tact, en solo ou à deux.\n\nWelcome! ¡Bienvenido! Ask me in your language.";
+  const DELAI_REACTION_MS = 1500; /* plusieurs touches rapprochées dans le panier = une seule réaction */
+
+  /* ================= LANGUE DE L'ÉCRAN ================= */
+  const LOCALES = { fr: "fr-FR", en: "en-GB", es: "es-ES" };
+  let langue = "fr";
+  const txt = (cle, valeurs = {}) => TEXTES[langue][cle].replace(/\{(\w+)\}/g, (_, nom) => valeurs[nom]);
 
   /* Dessins des icônes : 48 × 48, trait doré, un accent rose. Contenu fixe, jamais issu de la base. */
   const ICONES = {
@@ -25,17 +30,16 @@
 
   /* theme : sélection affichée dans la bande défilante dès que l'envie est touchée */
   const ENVIES = [
-    { icone: "test", titre: "Faire le Test Express", detail: "En solo ou en duo, cinq niveaux", onglet: "test" },
-    { icone: "panier", titre: "Composer un panier", detail: "Selon mon budget et mes envies", theme: "panier", message: "Je veux composer un panier selon mon budget et mes envies." },
-    { icone: "plume", titre: "Première découverte en douceur", detail: "Un article simple et rassurant", theme: "decouverte", message: "Je cherche un article doux et rassurant pour une première découverte en solo." },
-    { icone: "bougie", titre: "Massage et ambiance", detail: "Huiles, bougies et parfums", theme: "massage", message: "Que conseillez-vous pour une soirée massage et ambiance sensorielle à deux ?" },
-    { icone: "piment", titre: "Pimenter notre couple", detail: "Relancer le désir, casser la routine", theme: "couple", message: "Nous sommes ensemble depuis longtemps, comment relancer le désir et sortir de la routine ?" },
-    { icone: "souffle", titre: "Découvrir la gamme Womanizer", detail: "Plaisir sans contact", theme: "womanizer", message: "Montrez-moi toute la gamme Womanizer." },
-    { icone: "flacon", titre: "Bien choisir un poppers", detail: "Molécules et précautions", message: "Quel poppers choisir selon mes envies ?" },
-    { icone: "masque", titre: "Un scénario avec mon panier", detail: "Une mise en scène sur mesure", theme: "scenario", message: "Créez-moi un scénario sur mesure avec les articles de mon panier." }
+    { icone: "test", onglet: "test" },
+    { icone: "panier", theme: "panier" },
+    { icone: "plume", theme: "decouverte" },
+    { icone: "bougie", theme: "massage" },
+    { icone: "piment", theme: "couple" },
+    { icone: "souffle", theme: "womanizer" },
+    { icone: "flacon" },
+    { icone: "masque", theme: "scenario" }
   ];
-
-  const NIVEAUX = ["Douceur", "Tension", "Jeu", "Audace", "Frissons"];
+  const NIVEAUX = TEXTES.fr.niveaux;
 
   const SPRITES = {
     repos: "images/professeur-repos.jpg",
@@ -55,6 +59,9 @@
     panier: new Map(),     /* sku_base → { produit, quantite } */
     idees: [],             /* panier de scénarios */
     scenario: null,
+    langueEchange: null,   /* langue de la dernière réponse du conseiller */
+    fiches: new Map(),     /* textes improvisés pour ce client : langue + SKU → fiche */
+    panierVu: new Map(),   /* sku_base → quantité connue du conseiller */
     test: null             /* { mode, parNiveau, niveau, atteint, tirage, dejaTires } */
   });
   let etat = etatInitial();
@@ -69,7 +76,7 @@
     return n;
   };
   const enCentimes = (prix) => Math.round(Number(prix) * 100);
-  const euros = (centimes) => (centimes / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+  const euros = (centimes) => (centimes / 100).toLocaleString(LOCALES[langue], { style: "currency", currency: "EUR" });
 
   let minuterieToast;
   function toast(message) {
@@ -208,7 +215,7 @@
 
   function afficherBoutonVoix() {
     $("btn-voice").setAttribute("aria-checked", String(voixActive));
-    $("btn-voice").textContent = voixActive ? "🔊 Voix : oui" : "🔇 Voix : non";
+    $("btn-voice").textContent = txt(voixActive ? "voixOui" : "voixNon");
   }
   $("btn-voice").addEventListener("click", () => {
     voixActive = !voixActive;
@@ -229,6 +236,7 @@
         ? el("strong", "", bout.slice(2, -2))
         : document.createTextNode(bout)));
     bulle.scrollTop = 0;
+    $("speech-bubble").classList.toggle("bienvenue", texte === txt("accueil"));
     document.querySelector(".shopper-pane").classList.toggle("long-reply", texte.length > 300);
   }
 
@@ -277,6 +285,8 @@
   async function envoyer(message, bande = { message }) {
     if (occupe || !message.trim()) return;
     const { signal } = session;
+    annulerReaction(); /* le message part avec le panier à jour : une seule réponse suffit */
+    noterPanierVu();
     setOccupe(true);
     clearTimeout(minuterieSaisie);
     if (bande) chargerBande(bande);
@@ -285,7 +295,7 @@
     haltMouth();
     clearExpression();
     image.src = SPRITES.reflexion;
-    ecrireBulle("Je parcours nos rayons pour vous…");
+    ecrireBulle(txt("reflexion"));
     const debut = Date.now();
 
     let data = null;
@@ -298,6 +308,7 @@
           message,
           history: etat.historique,
           voice: voixActive,
+          langue: etat.langueEchange || langue,
           shown: etat.produits.map((p) => p.sku_base),
           seen: [...etat.proposes],
           cart: [...etat.panier.values()].map((l) => ({ sku_base: l.produit.sku_base, quantite: l.quantite }))
@@ -316,11 +327,12 @@
     setOccupe(false);
 
     if (!data) {
-      parler("Je n'arrive pas à consulter nos rayons pour l'instant. Réessayez dans un moment, ou demandez à un vendeur.");
+      parler(txt("chatPanne"));
       return;
     }
 
     etat.historique.push({ role: "user", content: message }, { role: "assistant", content: data.reply });
+    if (data.langue) etat.langueEchange = data.langue;
     if (data.poppersInterdits) {
       etat.produits = etat.produits.filter((p) => !p.avertissement);
       afficherProduits();
@@ -332,9 +344,11 @@
       afficherProduits();
       ouvrirOnglet("conseils");
     }
-    if (data.suggestions) afficherBande(data.suggestions, "D'après votre demande");
+    if (data.suggestions) afficherBande(data.suggestions, "demande");
     else if (data.themeBande && data.themeBande !== bandeTheme && !bande?.theme) chargerBande({ theme: data.themeBande });
     (data.cartAdd || []).forEach((p) => ajouterAuPanier(p, p.quantite));
+    /* sa réponse commente déjà ces ajouts-là */
+    (data.cartAdd || []).forEach((p) => { if (etat.panier.has(p.sku_base)) etat.panierVu.set(p.sku_base, etat.panier.get(p.sku_base).quantite); });
     etat.scenario = data.scenario ? data.reply.replace(/\*\*/g, "") : null;
     $("scenario-bar").classList.toggle("hidden", !etat.scenario);
     if (etat.scenario) ouvrirOnglet("conseils");
@@ -342,6 +356,7 @@
 
     clinDoeilPrevu = true;
     parler(data.reply, data.audioBase64);
+    if (panierAChange()) signalerPanier(); /* article touché pendant que le conseiller réfléchissait */
   }
 
   $("chat-form").addEventListener("submit", (e) => {
@@ -355,51 +370,64 @@
   $("chat-input").addEventListener("focus", () => setAvatarState("state-listening"));
   $("chat-input").addEventListener("blur", () => setAvatarState("state-idle"));
 
-  $("chips").append(...ENVIES.map((envie) => {
-    const b = el("button", "chip-btn");
-    b.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONES[envie.icone]}</svg>`;
-    b.append(el("span", "", envie.titre), el("small", "", envie.detail));
-    b.addEventListener("click", () => {
-      if (envie.onglet) ouvrirOnglet(envie.onglet);
-      else envoyer(envie.message, envie.theme ? { theme: envie.theme } : null);
-    });
-    return b;
-  }));
+  function afficherEnvies() {
+    $("chips").replaceChildren(...ENVIES.map((envie) => {
+      const [titre, detail, message] = TEXTES[langue].envies[envie.icone];
+      const b = el("button", "chip-btn");
+      b.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONES[envie.icone]}</svg>`;
+      b.append(el("span", "", titre), el("small", "", detail));
+      b.addEventListener("click", () => {
+        if (envie.onglet) ouvrirOnglet(envie.onglet);
+        else envoyer(message, envie.theme ? { theme: envie.theme } : null);
+      });
+      return b;
+    }));
+  }
 
   /* ================= CARTES PRODUITS ================= */
   function afficherProduits() {
     const vide = !etat.produits.length;
     $("view-envies").classList.toggle("hidden", !vide);
     $("view-products").classList.toggle("hidden", vide);
-    $("products-title").textContent = `Ma sélection pour vous (${etat.produits.length})`;
+    $("products-title").textContent = txt("selection", { n: etat.produits.length });
     $("products-grid").replaceChildren(...etat.produits.map(carteProduit));
     $("products-scroll").scrollTop = 0;
+  }
+
+  function poserPhoto(cadre, p) {
+    cadre.classList.remove("no-photo");
+    const sansPhoto = () => {
+      cadre.classList.add("no-photo");
+      cadre.querySelector("img")?.remove();
+      cadre.prepend(el("span", "", p.marque));
+    };
+    if (!p.url_image) { sansPhoto(); return; }
+    const img = el("img");
+    img.alt = `${p.marque} ${p.modele}`;
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => { if (img.isConnected) sansPhoto(); });
+    img.src = p.url_image;
+    cadre.prepend(img);
   }
 
   function carteProduit(p, i) {
     const carte = el("article", "product-card");
     carte.style.animationDelay = `${i * 60}ms`;
-    const photo = el("div", "product-photo");
-    const sansPhoto = () => {
-      photo.classList.add("no-photo");
-      photo.replaceChildren(el("span", "", p.marque));
-    };
-    if (p.url_image) {
-      const img = el("img");
-      img.alt = `${p.marque} ${p.modele}`;
-      img.referrerPolicy = "no-referrer";
-      img.addEventListener("error", sansPhoto);
-      img.src = p.url_image;
-      photo.append(img);
-    } else sansPhoto();
+    const photo = el("button", "product-photo");
+    photo.type = "button";
+    photo.setAttribute("aria-label", `${txt("voirFiche")} : ${p.marque} ${p.modele}`);
+    poserPhoto(photo, p);
+    photo.append(el("span", "voir-fiche", txt("voirFiche")));
+    /* Toute la carte ouvre la fiche, sauf le bouton d'ajout */
+    carte.addEventListener("click", (e) => { if (!e.target.closest(".btn")) ouvrirFiche(p); });
 
     const infos = el("div", "product-info");
     infos.append(el("div", "product-brand", p.marque), el("div", "product-model", p.modele));
-    if (p.description_courte) infos.append(el("p", "product-desc", p.description_courte));
-    if (p.avertissement) infos.append(el("p", "product-warning", `⚠️ ${p.avertissement}`));
+    if (p.description_courte && p.description_courte !== p.modele) infos.append(el("p", "product-desc", p.description_courte));
+    if (p.avertissement) infos.append(el("p", "product-warning", `⚠️ ${txt("poppers")}`));
     const prix = el("div", "product-price", `${euros(enCentimes(p.prix_conseille_eur))} `);
-    prix.append(el("small", "", "TTC"));
-    const bouton = el("button", "btn btn-primary", "+ Ajouter au panier");
+    prix.append(el("small", "", txt("ttc")));
+    const bouton = el("button", "btn btn-primary", txt("ajouter"));
     bouton.addEventListener("click", () => ajouterAuPanier(p) && rebond());
     infos.append(prix, bouton);
     carte.append(photo, el("span", "product-num", String(i + 1)), infos);
@@ -410,21 +438,16 @@
     $("view-envies").classList.remove("hidden");
     $("view-products").classList.add("hidden");
   });
-  $("btn-autre").addEventListener("click", () => envoyer("Montrez-moi une autre sélection.", null));
+  $("btn-autre").addEventListener("click", () => envoyer(txt("autreMessage"), null));
 
   /* ================= BANDE DE SUGGESTIONS ================= */
   /* Elle suit le client pas à pas : accueil, envie touchée, texte en cours de frappe, réponse du conseiller,
      mode et idées du Test Express. Sans résultat pertinent, la sélection en place reste affichée. */
-  const TITRES_BANDE = {
-    accueil: "À découvrir en ce moment", panier: "Pour composer votre panier", decouverte: "Pour une première découverte",
-    massage: "Pour une soirée massage", couple: "Pour pimenter votre couple", womanizer: "Plaisir sans contact",
-    scenario: "Pour planter le décor", solo: "Pour un moment en solo", duo: "Pour un moment à deux"
-  };
   const VITESSE_BANDE = 26; /* pixels par seconde : lisible sans attraper le regard */
   const mouvementReduit = matchMedia("(prefers-reduced-motion: reduce)");
   const fenetre = $("bande-fenetre");
   const piste = $("bande-piste");
-  let bandeDemande = 0, bandeTheme = null, bandeProduits = [];
+  let bandeDemande = 0, bandeTheme = null, bandeTitre = "accueil", bandeProduits = [];
   let largeurLot = 0, decalage = 0, elan = 0, glisse = null, aGlisse = false, survol = false;
   let minuterieSaisie, minuterieFondu;
 
@@ -446,7 +469,7 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       if (numero !== bandeDemande || signal.aborted) return;
-      if (data.products.length) afficherBande(data.products, TITRES_BANDE[theme] || "D'après votre demande", theme);
+      if (data.products.length) afficherBande(data.products, theme || "demande", theme);
     } catch (err) {
       if (signal.aborted || numero !== bandeDemande) return;
       console.warn("Suggestions indisponibles :", err);
@@ -457,12 +480,13 @@
   function afficherBande(produits, titre, theme = null) {
     bandeDemande++;
     bandeTheme = theme;
+    bandeTitre = titre;
     bandeProduits = produits;
     $("bande").classList.remove("hidden");
     piste.classList.add("change");
     clearTimeout(minuterieFondu);
     minuterieFondu = setTimeout(() => {
-      $("bande-titre").textContent = titre;
+      $("bande-titre").textContent = TEXTES[langue].bande[bandeTitre];
       decalage = elan = 0;
       remplirPiste();
       piste.classList.remove("change");
@@ -583,13 +607,76 @@
     fenetre.scrollLeft = 0;
   });
 
+  /* ================= FICHE D'UN ARTICLE ================= */
+  /* La fenêtre s'ouvre tout de suite ; l'accroche improvisée arrive ensuite. */
+  let ficheOuverte = null;
+
   function ouvrirFiche(p) {
-    $("fiche-carte").replaceChildren(carteProduit(p, 0));
-    $("fiche-dialog").showModal();
-    $("fiche-carte").scrollTop = 0;
+    ficheOuverte = p;
+    $("fiche-photo").replaceChildren();
+    poserPhoto($("fiche-photo"), p);
+    $("fiche-marque").textContent = p.marque;
+    $("fiche-nom").textContent = nomCourt(p);
+    $("fiche-alerte").textContent = p.avertissement ? `⚠️ ${txt("poppers")}` : "";
+    $("fiche-alerte").classList.toggle("hidden", !p.avertissement);
+    $("fiche-prix").replaceChildren(`${euros(enCentimes(p.prix_conseille_eur))} `, el("small", "", txt("ttc")));
+    const complet = (etat.panier.get(p.sku_base)?.quantite || 0) >= p.stock;
+    $("fiche-ajouter").disabled = complet;
+    $("fiche-ajouter").textContent = txt(complet ? "dejaAuPanier" : "ajouter");
+    raconterFiche(p);
+    if (!$("fiche-dialog").open) $("fiche-dialog").showModal();
+    $("fiche-texte").scrollTop = 0;
   }
-  $("fiche-carte").addEventListener("click", (e) => { if (e.target.closest(".btn-primary")) $("fiche-dialog").close(); });
+
+  async function raconterFiche(p) {
+    const { signal } = session;
+    const { fiches } = etat;
+    const parle = langue;
+    const cle = `${parle}|${p.sku_base}`;
+    if (!fiches.has(cle)) {
+      const attente = el("div", "fiche-attente");
+      attente.append(...Array.from({ length: 5 }, () => el("span")));
+      $("fiche-recit").replaceChildren(attente);
+      const demande = fetch("/api/fiche", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal,
+        body: JSON.stringify({ sku_base: p.sku_base, langue: parle })
+      }).then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+      });
+      fiches.set(cle, demande);
+      demande.catch(() => fiches.delete(cle));
+    }
+    let recit;
+    try {
+      recit = await fiches.get(cle);
+    } catch (err) {
+      if (signal.aborted) return;
+      console.warn("Texte de la fiche indisponible :", err);
+      recit = { accroche: "", descriptif: p.description_courte, points: [] };
+    }
+    if (ficheOuverte !== p || signal.aborted) return;
+    const contenu = [];
+    if (recit.accroche) contenu.push(el("p", "fiche-accroche", recit.accroche));
+    if (recit.descriptif) contenu.push(el("p", "fiche-descriptif", recit.descriptif));
+    if (recit.points.length) {
+      const liste = el("ul", "fiche-points");
+      liste.append(...recit.points.map((point) => el("li", "", point)));
+      contenu.push(liste);
+    }
+    $("fiche-recit").replaceChildren(...contenu);
+  }
+
+  $("fiche-ajouter").addEventListener("click", () => {
+    if (ajouterAuPanier(ficheOuverte)) rebond();
+    $("fiche-dialog").close();
+  });
   $("fiche-fermer").addEventListener("click", () => $("fiche-dialog").close());
+  $("fiche-dialog").addEventListener("click", (e) => { if (e.target === $("fiche-dialog")) $("fiche-dialog").close(); });
+  $("fiche-dialog").addEventListener("close", () => { ficheOuverte = null; });
 
   /* La bande s'ajuste pendant la frappe, dès que le client marque une courte pause */
   $("chat-input").addEventListener("input", () => {
@@ -602,7 +689,7 @@
   function accueillirBande() {
     clearTimeout(minuterieSaisie);
     if (!bandeProduits.length) {
-      $("bande-titre").textContent = TITRES_BANDE.accueil;
+      $("bande-titre").textContent = TEXTES[langue].bande.accueil;
       piste.replaceChildren(...Array.from({ length: 12 }, () => {
         const n = el("div", "vignette-attente");
         n.append(el("span"));
@@ -615,16 +702,20 @@
   setInterval(() => { if (!aDesTraces()) accueillirBande(); }, 600000);
 
   /* ================= PANIER ================= */
+  const nomsPanier = new Map(); /* un article retiré garde son nom pour la réaction du conseiller */
+
   function ajouterAuPanier(p, quantite = 1) {
     const ligne = etat.panier.get(p.sku_base) || { produit: p, quantite: 0 };
     if (ligne.quantite >= p.stock) {
-      toast(`Stock maximum atteint : ${p.stock} en rayon`);
+      toast(txt("stockMax", { n: p.stock }));
       return false;
     }
     ligne.quantite = Math.min(p.stock, ligne.quantite + quantite);
     etat.panier.set(p.sku_base, ligne);
+    nomsPanier.set(p.sku_base, p.modele);
     afficherPanier();
-    toast("Ajouté à votre panier ✔");
+    signalerPanier();
+    toast(txt("ajoute"));
     return true;
   }
 
@@ -653,34 +744,137 @@
       const bouton = (texte, label, action) => {
         const b = el("button", "icon-btn", texte);
         b.setAttribute("aria-label", `${label} : ${p.modele}`);
-        b.addEventListener("click", () => { action(); afficherPanier(); });
+        b.addEventListener("click", () => { action(); afficherPanier(); signalerPanier(); });
         return b;
       };
-      const moins = bouton("−", "Retirer un exemplaire", () => l.quantite--);
-      const plus = bouton("+", "Ajouter un exemplaire", () => l.quantite++);
+      const moins = bouton("−", txt("moins"), () => l.quantite--);
+      const plus = bouton("+", txt("plus"), () => l.quantite++);
       moins.disabled = l.quantite <= 1;
       plus.disabled = l.quantite >= p.stock;
       qte.append(moins, el("b", "", String(l.quantite)), plus);
 
-      const modele = el("td", "", p.modele);
-      modele.append(el("span", "sku", p.sku_base));
+      const modele = el("td");
+      const lien = el("button", "lien-fiche");
+      lien.type = "button";
+      lien.setAttribute("aria-label", `${txt("voirFiche")} : ${p.modele}`);
+      if (p.url_image) {
+        const img = el("img");
+        img.alt = "";
+        img.referrerPolicy = "no-referrer";
+        img.addEventListener("error", () => img.remove());
+        img.src = p.url_image;
+        lien.append(img);
+      }
+      const nom = el("span", "", nomCourt(p)); /* la marque a déjà sa colonne */
+      nom.append(el("span", "sku", p.sku_base));
+      lien.append(nom);
+      lien.addEventListener("click", () => ouvrirFiche(p));
+      modele.append(lien);
       const cellule = (contenu, classe) => { const td = el("td", classe); td.append(contenu); return td; };
       tr.append(
         cellule(qte), el("td", "", p.marque), modele,
         el("td", "num", euros(enCentimes(p.prix_conseille_eur) * l.quantite)),
-        cellule(bouton("✕", "Supprimer du panier", () => etat.panier.delete(p.sku_base)), "num")
+        cellule(bouton("✕", txt("supprimer"), () => etat.panier.delete(p.sku_base)), "num")
       );
       return tr;
     }));
-    const avertissement = lignes.find((l) => l.produit.avertissement)?.produit.avertissement;
-    $("cart-warning").textContent = avertissement ? `⚠️ ${avertissement}` : "";
+    const avertissement = lignes.some((l) => l.produit.avertissement);
+    $("cart-warning").textContent = avertissement ? `⚠️ ${txt("poppers")}` : "";
     $("cart-warning").classList.toggle("hidden", !avertissement);
     $("cart-total").textContent = euros(totalPanier());
     dessinerQr($("cart-qr"), texteBon(), "M");
   }
+  /* ================= LE CONSEILLER RÉAGIT AU PANIER ================= */
+  /* Un ajout, un retrait ou une quantité changée au doigt lui est signalé : il commente et renouvelle la bande. */
+  let minuterieReaction, reaction = null;
+
+  const noterPanierVu = () => { etat.panierVu = new Map([...etat.panier].map(([sku, l]) => [sku, l.quantite])); };
+
+  const panierAChange = () => etat.panier.size !== etat.panierVu.size ||
+    [...etat.panier].some(([sku, l]) => etat.panierVu.get(sku) !== l.quantite);
+
+  function annulerReaction() {
+    clearTimeout(minuterieReaction);
+    if (!reaction) return;
+    reaction.abort();
+    reaction = null;
+    avatar.classList.remove("state-thinking");
+  }
+
+  function signalerPanier() {
+    annulerReaction();
+    minuterieReaction = setTimeout(reagirAuPanier, DELAI_REACTION_MS);
+  }
+
+  async function reagirAuPanier() {
+    if (occupe) return; /* la réponse en cours remet le panier à jour, puis relance si besoin */
+    const skus = new Set([...etat.panierVu.keys(), ...etat.panier.keys()]);
+    const changements = [...skus]
+      .map((sku) => ({ sku_base: sku, avant: etat.panierVu.get(sku) || 0, apres: etat.panier.get(sku)?.quantite || 0 }))
+      .filter((c) => c.avant !== c.apres);
+    if (!changements.length) return; /* ajouté puis retiré aussitôt */
+
+    const controle = reaction = new AbortController();
+    const ajout = changements.some((c) => !c.avant);
+    const retrait = changements.some((c) => !c.apres);
+    clinDoeilPrevu = true;
+    avatar.classList.add("state-thinking");
+    parler(txt(ajout ? "ajoutVu" : retrait ? "retraitVu" : "quantiteVue"));
+
+    let data = null;
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controle.signal,
+        body: JSON.stringify({
+          event: changements,
+          history: etat.historique,
+          voice: voixActive,
+          langue: etat.langueEchange || langue,
+          shown: etat.produits.map((p) => p.sku_base),
+          seen: [...etat.proposes],
+          cart: [...etat.panier.values()].map((l) => ({ sku_base: l.produit.sku_base, quantite: l.quantite }))
+        })
+      });
+      data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    } catch (err) {
+      if (controle.signal.aborted) return;
+      console.warn("Réaction au panier indisponible :", err);
+      data = null;
+    }
+    if (controle.signal.aborted) return;
+    reaction = null;
+    avatar.classList.remove("state-thinking");
+    noterPanierVu();
+    if (!data) { parler(txt("reactionPanne")); return; }
+
+    if (data.poppersInterdits) {
+      etat.produits = etat.produits.filter((p) => !p.avertissement);
+      afficherProduits();
+      retirerPoppersDeLaBande();
+    }
+    if (data.suggestions?.length) {
+      data.suggestions.slice(0, 4).forEach((p) => etat.proposes.add(p.sku_base));
+      afficherBande(data.suggestions, "completer");
+    }
+    if (!data.reply) { parler(txt("reactionPanne")); return; }
+    /* Gardé dans l'échange : la suite de la conversation tient compte de ce geste */
+    const noms = (tri) => changements.filter(tri).map((c) => nomsPanier.get(c.sku_base)).join(", ");
+    const geste = [
+      ajout && `ajouté au panier : ${noms((c) => !c.avant)}`,
+      retrait && `retiré du panier : ${noms((c) => !c.apres)}`,
+      changements.some((c) => c.avant && c.apres) && `quantité changée : ${noms((c) => c.avant && c.apres)}`
+    ].filter(Boolean).join(" ; ");
+    etat.historique.push({ role: "user", content: `(${geste})` }, { role: "assistant", content: data.reply });
+    clinDoeilPrevu = true;
+    parler(data.reply, data.audioBase64);
+  }
+
   $("btn-cart-start").addEventListener("click", () => ouvrirOnglet("conseils"));
   $("btn-cart-qr").addEventListener("click", () =>
-    ouvrirQr("Bon de caisse", [texteBon()], `Total TTC : ${euros(totalPanier())}. À présenter en caisse.`));
+    ouvrirQr(txt("bon"), [texteBon()], txt("qrBonAide", { total: euros(totalPanier()) })));
 
   /* ================= QR CODES (100 % NAVIGATEUR) ================= */
   qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
@@ -722,7 +916,7 @@
   }
   function afficherPageQr() {
     const { titre, pages, aide, index } = qr;
-    $("qr-title").textContent = pages.length > 1 ? `${titre} : page ${index + 1} sur ${pages.length}` : titre;
+    $("qr-title").textContent = pages.length > 1 ? txt("pageSur", { titre, i: index + 1, n: pages.length }) : titre;
     $("qr-help").textContent = aide;
     dessinerQr($("qr-large"), pages[index]);
     $("qr-prev").classList.toggle("hidden", index === 0);
@@ -753,11 +947,11 @@
     } catch (err) {
       if (signal.aborted) return;
       console.error("Test express :", err);
-      parler("Le Test Express fait une petite pause. Réessayez dans un instant.");
+      parler(txt("testPanne"));
       return;
     }
     if (!inspirations.length) {
-      parler("Les idées du Test Express ne sont pas encore disponibles sur cette borne. Dites-moi plutôt ce qui vous ferait envie !");
+      parler(txt("testVide"));
       return;
     }
     const parNiveau = NIVEAUX.map((_, i) => inspirations.filter((x) => x.niveau === i + 1));
@@ -765,9 +959,7 @@
     etat.test = { mode, parNiveau, niveau: premier, atteint: premier, tirages: {}, dejaTires: new Set() };
     tirer();
     ajusterBandeAuTest();
-    parler(mode === "duo"
-      ? "À vous deux ! Lisez les idées à voix haute et gardez celles qui vous font sourire tous les deux."
-      : "Ce moment est à vous. Gardez les idées qui vous parlent, puis montez d'un niveau quand vous le souhaitez.");
+    parler(txt(mode === "duo" ? "testDuo" : "testSolo"));
   }
 
   function tirer() {
@@ -795,7 +987,7 @@
     const i = etat.idees.findIndex((x) => x.id === idee.id);
     if (i >= 0) etat.idees.splice(i, 1);
     else if (etat.idees.length >= MAX_IDEES) {
-      toast(`${MAX_IDEES} idées maximum : retirez-en une d'abord`);
+      toast(txt("ideesMax", { n: MAX_IDEES }));
       return false;
     } else etat.idees.push(idee);
     afficherTest();
@@ -816,22 +1008,22 @@
     $("test-start").classList.toggle("hidden", !!t);
     $("test-run").classList.toggle("hidden", !t);
     $("btn-resume-basket").classList.toggle("hidden", !nombre);
-    $("btn-resume-basket").textContent = `Afficher le QR code de mes scénarios (${nombre})`;
-    $("basket-title").textContent = `Mes scénarios (${nombre}/${MAX_IDEES})`;
+    $("btn-resume-basket").textContent = txt("qrIdees", { n: nombre });
+    $("basket-title").textContent = `${txt("mesScenarios")} (${nombre}/${MAX_IDEES})`;
     $("btn-basket-qr").disabled = !nombre;
     $("btn-basket-products").disabled = occupe || !nombre;
 
     $("basket-list").replaceChildren(...(nombre ? etat.idees.map((idee, i) => {
       const li = el("li");
       const retirer = el("button", "icon-btn", "✕");
-      retirer.setAttribute("aria-label", `Retirer l'idée ${i + 1}`);
+      retirer.setAttribute("aria-label", txt("retirerIdee", { n: i + 1 }));
       retirer.addEventListener("click", () => basculerIdee(idee));
       li.append(el("p", "", `${i + 1}. ${idee.texte}`), retirer);
       return li;
-    }) : [el("p", "muted", "Gardez les idées qui vous tentent, elles s'ajoutent ici.")]));
+    }) : [el("p", "muted", txt("ideesVides"))]));
 
     if (!t) return;
-    $("levels").replaceChildren(...NIVEAUX.map((nom, i) => {
+    $("levels").replaceChildren(...TEXTES[langue].niveaux.map((nom, i) => {
       const b = el("button", `level${i <= t.atteint ? " reached" : ""}`, `${i + 1}. ${nom}`);
       b.disabled = i > t.atteint || !t.parNiveau[i].length;
       if (i === t.niveau) b.setAttribute("aria-current", "step");
@@ -842,8 +1034,8 @@
       const gardee = etat.idees.some((x) => x.id === idee.id);
       const carte = el("div", `idea${gardee ? " kept" : ""}`);
       const p = el("p", "", idee.texte);
-      if (idee.avertissement) p.append(el("small", "", `⚠️ ${idee.avertissement}`));
-      const b = el("button", gardee ? "btn" : "btn btn-primary", gardee ? "Retirer" : "+ Garder");
+      if (idee.avertissement) p.append(el("small", "", `⚠️ ${txt("poppers")}`));
+      const b = el("button", gardee ? "btn" : "btn btn-primary", txt(gardee ? "retirer" : "garder"));
       b.addEventListener("click", () => basculerIdee(idee));
       carte.append(p, b);
       return carte;
@@ -852,10 +1044,9 @@
   }
 
   function ouvrirQrIdees() {
-    const avertissements = [...new Set(etat.idees.map((i) => i.avertissement).filter(Boolean))];
+    const avertissements = etat.idees.some((i) => i.avertissement) ? [txt("poppers")] : [];
     const texte = [...etat.idees.map((idee, i) => `${i + 1}. ${idee.texte}`), ...avertissements].join("\n");
-    ouvrirQr("Mes scénarios", pagesQr("MES SCÉNARIOS", texte),
-      "Scannez avec l'appareil photo de votre téléphone, puis copiez le texte. Rien n'est envoyé sur Internet.");
+    ouvrirQr(txt("mesScenarios"), pagesQr(txt("mesScenarios").toUpperCase(), texte), txt("qrIdeesAide"));
   }
 
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => demarrerTest(b.dataset.mode)));
@@ -865,7 +1056,7 @@
   $("btn-basket-qr").addEventListener("click", ouvrirQrIdees);
   $("btn-resume-basket").addEventListener("click", ouvrirQrIdees);
   $("btn-basket-products").addEventListener("click", () => envoyer(
-    `Voici les idées retenues dans notre test express. Quels articles du magasin y correspondent ?\n${etat.idees.map((i) => `- ${i.texte.slice(0, 300)}`).join("\n")}`));
+    `${txt("ideesMessage")}\n${etat.idees.map((i) => `- ${i.texte.slice(0, 300)}`).join("\n")}`));
   $("btn-keep-scenario").addEventListener("click", () => {
     const idee = { id: `scenario-${Date.now()}`, texte: etat.scenario };
     if (!basculerIdee(idee)) return;
@@ -873,10 +1064,38 @@
     ouvrirQrIdees();
   });
 
+  /* ================= CHANGEMENT DE LANGUE ================= */
+  function appliquerLangue(nouvelle) {
+    langue = nouvelle;
+    document.documentElement.lang = langue;
+    document.querySelectorAll("[data-t]").forEach((n) => { n.textContent = txt(n.dataset.t); });
+    document.querySelectorAll("[data-t-label]").forEach((n) => n.setAttribute("aria-label", txt(n.dataset.tLabel)));
+    document.querySelectorAll("[data-langue]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.langue === langue)));
+    $("chat-input").placeholder = txt("saisie");
+    $("bande-titre").textContent = TEXTES[langue].bande[bandeTitre];
+    const surLesEnvies = !$("view-envies").classList.contains("hidden");
+    afficherBoutonVoix();
+    afficherEnvies();
+    afficherProduits();
+    if (surLesEnvies && etat.produits.length) $("btn-envies").click();
+    afficherPanier();
+    afficherTest();
+  }
+  $("drapeaux").addEventListener("click", (e) => {
+    const choix = e.target.closest("[data-langue]")?.dataset.langue;
+    if (!choix || choix === langue) return;
+    const surAccueil = $("speech-bubble").classList.contains("bienvenue");
+    etat.langueEchange = null; /* le drapeau l'emporte sur la langue des messages précédents */
+    appliquerLangue(choix);
+    if (surAccueil) parler(txt("accueil"));
+  });
+
   /* ================= CLIENT SUIVANT ET CONFIDENTIALITÉ ================= */
   function clientSuivant() {
     session.abort();
     session = new AbortController();
+    annulerReaction();
+    nomsPanier.clear();
     etat = etatInitial();
     couperVoix();
     clinDoeilPrevu = false;
@@ -886,17 +1105,15 @@
     $("chat-input").value = "";
     $("scenario-bar").classList.add("hidden");
     $("toast").classList.remove("show");
-    afficherProduits();
-    afficherPanier();
-    afficherTest();
+    appliquerLangue("fr");
     ouvrirOnglet("conseils");
     accueillirBande();
-    parler(ACCUEIL);
+    parler(txt("accueil"));
   }
   $("btn-next-client").addEventListener("click", clientSuivant);
 
   let minuterieInactivite, compteur;
-  const aDesTraces = () => etat.historique.length || etat.panier.size || etat.idees.length || etat.test || $("chat-input").value;
+  const aDesTraces = () => etat.historique.length || etat.panier.size || etat.idees.length || etat.test || etat.fiches.size || langue !== "fr" || $("chat-input").value;
 
   function surveillerInactivite() {
     clearTimeout(minuterieInactivite);
@@ -920,10 +1137,8 @@
   }, { passive: true }));
 
   /* ================= INITIALISATION ================= */
-  afficherProduits();
-  afficherPanier();
-  afficherTest();
+  appliquerLangue("fr");
   accueillirBande();
-  parler(ACCUEIL);
+  parler(txt("accueil"));
   surveillerInactivite();
 })();

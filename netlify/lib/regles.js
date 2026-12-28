@@ -34,6 +34,9 @@ const LIMITE = {
   es: "Su cesta ya contiene todas las existencias disponibles de:"
 };
 const AJOUT = { fr: "Ajouté à votre panier ✔", en: "Added to your basket ✔", es: "Añadido a su cesta ✔" };
+/* Langues de l'écran : celles dans lesquelles les contre-indications et les précautions sont écrites ci-dessus. */
+const LANGUES = ["fr", "en", "es"];
+export const lireLangue = (valeur) => (LANGUES.includes(valeur) ? valeur : "fr");
 const choisir = (textes, langue) => textes[langue] || textes.en;
 export const texteSecurite = (langue) => choisir(SECURITE, langue);
 export const texteRefusPoppers = (langue) => choisir(REFUS, langue);

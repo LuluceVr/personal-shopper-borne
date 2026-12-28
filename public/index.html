@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="robots" content="noindex" />
+  <title>Personal Shopper — Conseiller Sensoriel</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23150e26' stroke='%23f5c542' stroke-width='2'/><path d='M6 11l10 5 10-5v10l-10-5-10 5z' fill='%23f5c542'/></svg>" />
+  <style>
+    :root {
+      --bg-deep: #0b0714;
+      --bg-panel: #150e26;
+      --bg-card: #1f1538;
+      --gold: #f5c542;
+      --gold-light: #ffe082;
+      --gold-dark: #b8860b;
+      --ink: #140c24;
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+      --border-gold: rgba(245, 197, 66, 0.35);
+      --line: rgba(255, 255, 255, 0.13);
+      --alert: #ffb4a2;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 20% 20%, #1e1136 0%, var(--bg-deep) 75%);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    button { font-family: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+    :focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px; }
+    .hidden { display: none !important; }
+
+    /* ================= ÉCRAN PARTAGÉ ================= */
+    .app-shell { display: grid; grid-template-columns: 38% 62%; height: 100dvh; overflow: hidden; }
+
+    /* ================= COLONNE GAUCHE : LE PERSONAL SHOPPER ================= */
+    .shopper-pane {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 18px;
+      border-right: 1px solid var(--border-gold);
+      background: linear-gradient(180deg, rgba(28, 17, 51, 0.9) 0%, rgba(11, 7, 20, 0.95) 100%);
+      height: 100dvh;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .avatar-wrapper {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-shrink: 0;
+      width: min(46dvh, 100%);
+      transition: transform 0.3s ease, width 0.3s ease;
+    }
+
+    .avatar-wrapper::before {
+      content: "";
+      position: absolute;
+      inset: -5%;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(245, 197, 66, 0.32) 40%, transparent 72%);
+      pointer-events: none;
+    }
+
+    #shopper-img {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      aspect-ratio: 1;
+      object-fit: cover;
+      border-radius: 50%;
+      border: 3px solid var(--gold);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+    }
+
+    #shopper-img.speaking { animation: floatTalk 0.45s infinite alternate ease-in-out; }
+    @keyframes floatTalk { from { transform: none; } to { transform: translateY(-4px) scale(1.012); } }
+
+    .speech-bubble {
+      position: relative;
+      width: 100%;
+      max-width: 450px;
+      min-height: 0;
+      background: rgba(31, 21, 56, 0.95);
+      border: 1.5px solid var(--gold);
+      border-radius: 18px;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.45);
+      display: flex;
+    }
+
+    .speech-bubble::before {
+      content: "";
+      position: absolute;
+      top: -10px;
+      left: 50%;
+      transform: translateX(-50%);
+      border: solid transparent;
+      border-width: 0 10px 10px;
+      border-bottom-color: var(--gold);
+    }
+
+    #speech-text {
+      padding: 14px 18px;
+      font-size: 1.05rem;
+      line-height: 1.5;
+      white-space: pre-line;
+      max-height: 38dvh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    /* Réponse longue : l'avatar cède de la place pour que la bulle reste lisible d'un coup d'œil */
+    @media (min-width: 901px) {
+      .long-reply .avatar-wrapper { width: min(30dvh, 100%); }
+      .long-reply #speech-text { max-height: 58dvh; font-size: 1rem; }
+    }
+
+    #speech-text strong { color: var(--gold-light); }
+
+    /* États de l'avatar, repris de Djinn Fizz */
+    .state-idle { animation: idleFloat 3.6s ease-in-out infinite; }
+    @keyframes idleFloat { 0%, 100% { transform: none; } 50% { transform: translateY(-7px); } }
+    .state-listening { transform: rotate(-4deg) scale(1.03); }
+    .state-bounce { animation: actionBounce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    @keyframes actionBounce { 40% { transform: scale(1.08); } }
+
+    .state-thinking::after {
+      content: "";
+      position: absolute;
+      inset: -6%;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(245, 197, 66, 0.32) 0%, rgba(138, 71, 255, 0.3) 55%, transparent 75%);
+      filter: blur(6px);
+      pointer-events: none;
+      animation: thinkAura 1.6s ease-in-out infinite;
+    }
+    @keyframes thinkAura { 0%, 100% { transform: scale(0.96); opacity: 0.65; } 50% { transform: scale(1.08); opacity: 1; } }
+
+    .thinking-dots { position: absolute; top: 0; right: 14%; display: none; gap: 5px; z-index: 3; }
+    .state-thinking .thinking-dots { display: flex; }
+    .thinking-dots span {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--gold-light) 0%, var(--gold-dark) 100%);
+      box-shadow: 0 0 8px rgba(245, 197, 66, 0.9);
+      animation: thinkDot 1.2s ease-in-out infinite;
+    }
+    .thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes thinkDot { 0%, 100% { transform: none; opacity: 0.25; } 50% { transform: translateY(-8px); opacity: 1; } }
+
+    /* ================= COLONNE DROITE ================= */
+    .work-pane { display: flex; flex-direction: column; height: 100dvh; min-width: 0; background: rgba(15, 10, 28, 0.75); }
+
+    .work-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px 0;
+      background: rgba(21, 14, 38, 0.95);
+      flex-shrink: 0;
+    }
+
+    .work-header h1 { font-size: 1.2rem; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .header-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+    .btn-small {
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      font-size: 0.9rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .btn-small[aria-checked="true"] { background: rgba(245, 197, 66, 0.16); border-color: var(--gold); color: var(--gold-light); }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      padding: 10px 20px 0;
+      background: rgba(21, 14, 38, 0.95);
+      border-bottom: 1px solid var(--border-gold);
+      flex-shrink: 0;
+    }
+
+    .tab {
+      min-height: 48px;
+      padding: 0 18px;
+      border: 1px solid transparent;
+      border-bottom: none;
+      border-radius: 12px 12px 0 0;
+      background: none;
+      color: var(--text-muted);
+      font-size: 1rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tab[aria-selected="true"] { background: linear-gradient(135deg, var(--gold), #d9a520); color: var(--ink); }
+
+    .badge {
+      display: inline-block;
+      min-width: 24px;
+      margin-left: 6px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: var(--ink);
+      font-size: 0.82rem;
+      font-weight: 800;
+      text-align: center;
+    }
+    .tab[aria-selected="true"] .badge { background: var(--ink); color: var(--gold); }
+
+    .panel { flex: 1; min-height: 0; display: none; flex-direction: column; gap: 14px; padding: 16px 20px; }
+    .panel.active { display: flex; }
+    .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+
+    h2 { font-size: 1.08rem; font-weight: 650; color: var(--gold-light); }
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
+    .row.between { justify-content: space-between; }
+    .muted { color: var(--text-muted); line-height: 1.5; }
+
+    .btn {
+      min-height: 48px;
+      padding: 10px 18px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.1);
+      font-size: 0.98rem;
+      font-weight: 650;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--gold), #d9a520); color: var(--ink); border-color: transparent; }
+    .btn:active, .btn-small:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    /* ================= ENVIES RAPIDES ================= */
+    #view-envies { display: flex; flex-direction: column; }
+    .chips-grid { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; gap: 12px; }
+    .chip-btn {
+      min-height: 84px;
+      padding: 14px 18px;
+      border-radius: 14px;
+      border: 1px solid var(--border-gold);
+      background: var(--bg-card);
+      font-size: 1.05rem;
+      font-weight: 600;
+      line-height: 1.35;
+      text-align: left;
+    }
+    .chip-btn small { display: block; margin-top: 4px; font-size: 0.88rem; font-weight: 400; color: var(--text-muted); }
+    .chip-btn:active { background: rgba(245, 197, 66, 0.16); border-color: var(--gold); }
+
+    /* ================= CARTES PRODUITS ================= */
+    .products-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-content: start; }
+
+    .product-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--bg-card);
+      overflow: hidden;
+      animation: cardIn 0.35s ease backwards;
+    }
+    @keyframes cardIn { from { opacity: 0; transform: translateY(12px); } }
+
+    .product-photo { height: 210px; background: #fff; display: flex; align-items: center; justify-content: center; }
+    .product-photo img { width: 100%; height: 100%; object-fit: contain; padding: 8px; }
+    .product-photo.no-photo { background: linear-gradient(135deg, #2b1c4d, #1a1130); }
+    .product-photo.no-photo span { padding: 12px; color: var(--gold-light); font-size: 1.15rem; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+
+    .product-num {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--ink);
+      color: var(--gold);
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+    }
+
+    .product-info { flex: 1; display: flex; flex-direction: column; gap: 5px; padding: 12px 14px 14px; }
+    .product-brand { font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; color: var(--gold); overflow-wrap: anywhere; }
+    .product-model { font-size: 0.98rem; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+    .product-desc {
+      font-size: 0.87rem;
+      line-height: 1.4;
+      color: var(--text-muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .product-warning { font-size: 0.8rem; line-height: 1.35; color: var(--alert); }
+    .product-price { margin-top: auto; padding-top: 6px; font-size: 1.3rem; font-weight: 800; }
+    .product-price small { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); }
+    .product-card .btn { width: 100%; padding-inline: 8px; }
+
+    /* ================= TEST EXPRESS ================= */
+    .mode-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .mode-choice button {
+      min-height: 260px;
+      padding: 26px;
+      border-radius: 18px;
+      border: 1px solid var(--border-gold);
+      background: linear-gradient(160deg, #2a1b4c, var(--bg-card));
+      text-align: left;
+      font-size: 1.5rem;
+      font-weight: 750;
+    }
+    .mode-choice small { display: block; margin-top: 10px; font-size: 1rem; font-weight: 400; line-height: 1.45; color: var(--text-muted); }
+
+    .levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; flex-shrink: 0; }
+    .level {
+      min-height: 52px;
+      padding: 6px 4px;
+      border: none;
+      border-top: 5px solid var(--line);
+      background: none;
+      color: var(--text-muted);
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+    .level.reached { border-top-color: var(--gold-dark); }
+    .level[aria-current="step"] { border-top-color: var(--gold); color: var(--gold-light); }
+
+    .test-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 250px; gap: 16px; }
+    .ideas { display: flex; flex-direction: column; gap: 10px; }
+    .idea {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 14px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--bg-card);
+      line-height: 1.45;
+      animation: cardIn 0.35s ease backwards;
+    }
+    .idea.kept { border-color: var(--gold); background: rgba(245, 197, 66, 0.1); }
+    .idea p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .idea small { display: block; margin-top: 6px; color: var(--alert); font-size: 0.8rem; line-height: 1.35; }
+    .idea .btn { flex-shrink: 0; min-width: 108px; padding-inline: 10px; }
+
+    .basket {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+      padding: 14px;
+      border: 1px solid var(--border-gold);
+      border-radius: 16px;
+      background: var(--bg-panel);
+    }
+    .basket ol { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .basket li { display: flex; gap: 6px; align-items: flex-start; font-size: 0.86rem; line-height: 1.4; }
+    .basket li p {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .icon-btn {
+      flex-shrink: 0;
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.07);
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+    .icon-btn:disabled { opacity: 0.35; }
+
+    /* ================= PANIER / BON DE CAISSE ================= */
+    .cart-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 16px; }
+    .ticket { display: flex; flex-direction: column; min-height: 0; border-radius: 14px; background: #fffdf7; color: #1d1530; padding: 14px 16px; }
+    .ticket table { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+    .ticket th { position: sticky; top: 0; background: #fffdf7; padding: 6px 6px 8px; text-align: left; font-size: 0.8rem; color: #5b5170; border-bottom: 2px solid #1d1530; }
+    .ticket td { padding: 8px 6px; border-bottom: 1px dashed #c9c1d6; vertical-align: middle; overflow-wrap: break-word; }
+    .ticket .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .ticket .sku { display: block; margin-top: 2px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.85rem; color: #4b4160; }
+    .ticket .icon-btn { width: 40px; height: 40px; border-color: #cfc6dd; background: #f3eefb; color: #1d1530; }
+    .qty { display: flex; align-items: center; gap: 4px; }
+    .qty b { min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; }
+    .ticket-total { display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; border-top: 2px solid #1d1530; font-size: 1.05rem; font-weight: 700; flex-shrink: 0; }
+    .ticket-total strong { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+    .ticket-warning { padding-top: 8px; font-size: 0.8rem; line-height: 1.4; color: #9c2f16; flex-shrink: 0; }
+
+    .qr-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; font-size: 0.92rem; line-height: 1.45; }
+    .qr-button { border: none; border-radius: 14px; background: #fff; padding: 8px; line-height: 0; }
+    .qr-button canvas { width: 194px; height: 194px; image-rendering: pixelated; }
+
+    .empty { margin: auto; max-width: 420px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+    .empty p { line-height: 1.55; color: var(--text-muted); font-size: 1.05rem; }
+
+    /* ================= BARRE DE TCHAT ================= */
+    .chat-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 220px 10px 16px; /* 220px réservés en bas à droite, comme sur Djinn Fizz */
+      background: rgba(21, 14, 38, 0.98);
+      border-top: 1px solid var(--border-gold);
+      flex-shrink: 0;
+    }
+    #chat-input {
+      flex: 1;
+      min-width: 0;
+      min-height: 48px;
+      padding: 10px 18px;
+      border: 1px solid rgba(245, 197, 66, 0.45);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      font: inherit;
+      font-size: 1rem;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    #chat-input::placeholder { color: #b6adc9; }
+    .chat-bar .btn { border-radius: 999px; }
+
+    /* ================= FENÊTRES ================= */
+    dialog {
+      margin: auto;
+      max-width: min(92vw, 560px);
+      max-height: 94dvh;
+      border: 1px solid var(--gold);
+      border-radius: 20px;
+      background: var(--bg-panel);
+      color: var(--text-main);
+      padding: 24px;
+    }
+    dialog::backdrop { background: rgba(5, 3, 12, 0.88); }
+    dialog[open] { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+    dialog .qr-button { cursor: default; }
+    dialog .qr-button canvas { width: min(58dvh, 78vw, 460px); height: min(58dvh, 78vw, 460px); }
+
+    .toast {
+      position: fixed;
+      left: calc(38% + 14px);
+      top: 10px;
+      transform: translateY(-12px);
+      padding: 12px 20px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: var(--ink);
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 50;
+      max-width: 56vw;
+    }
+    .toast.show { opacity: 1; transform: none; }
+
+    /* ================= TABLETTE PORTRAIT ET TÉLÉPHONE ================= */
+    @media (max-width: 900px) {
+      .app-shell { display: flex; flex-direction: column; }
+      .shopper-pane { flex-direction: row; height: auto; max-height: 27dvh; padding: 10px 12px; gap: 12px; border-right: none; border-bottom: 1px solid var(--border-gold); flex-shrink: 0; }
+      .avatar-wrapper { width: min(15dvh, 26vw); }
+      .speech-bubble { flex: 1; max-width: none; border-radius: 14px; }
+      .speech-bubble::before { display: none; }
+      #speech-text { font-size: 0.92rem; padding: 10px 12px; max-height: 24dvh; }
+      .work-pane { flex: 1; height: auto; min-height: 0; }
+      .toast { left: 12px; max-width: 90vw; }
+    }
+
+    @media (max-width: 700px) {
+      .work-header { padding: 8px 12px 0; }
+      .work-header h1 { font-size: 0.95rem; }
+      .btn-small { padding: 8px 10px; font-size: 0.8rem; }
+      .tabs { padding: 8px 8px 0; }
+      .tab { flex: 1; padding: 0 6px; font-size: 0.84rem; }
+      .panel { padding: 12px; }
+      .products-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .product-photo { height: 150px; }
+      .chips-grid { grid-template-columns: 1fr; }
+      .test-layout, .cart-layout { display: flex; flex-direction: column; overflow-y: auto; }
+      .test-layout .scroll, .cart-layout .scroll, .ticket { flex: none; overflow: visible; }
+      .level { font-size: 0.72rem; }
+      .mode-choice button { min-height: 150px; padding: 16px; font-size: 1.2rem; }
+      .chat-bar { padding: 10px 10px 68px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="shopper-pane">
+      <div class="avatar-wrapper state-idle" id="avatar-wrapper">
+        <img id="shopper-img" src="images/professeur-repos.jpg" alt="Votre Personal Shopper" />
+        <div class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+      <div class="speech-bubble"><div id="speech-text" aria-live="polite"></div></div>
+    </aside>
+
+    <main class="work-pane">
+      <header class="work-header">
+        <h1>Conseiller Sensoriel &amp; Personal Shopper</h1>
+        <div class="header-actions">
+          <button type="button" class="btn-small" id="btn-voice" role="switch" aria-checked="false">🔇 Voix : non</button>
+          <button type="button" class="btn-small" id="btn-next-client">↻ Client suivant</button>
+        </div>
+      </header>
+
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" data-tab="conseils" aria-controls="panel-conseils" aria-selected="true">Conseils</button>
+        <button class="tab" role="tab" data-tab="test" aria-controls="panel-test" aria-selected="false">Test Solo / Duo</button>
+        <button class="tab" role="tab" data-tab="panier" aria-controls="panel-panier" aria-selected="false">Mon panier<span class="badge hidden" id="cart-count"></span></button>
+      </div>
+
+      <!-- CONSEILS & CARTES PRODUITS -->
+      <section class="panel active" id="panel-conseils" role="tabpanel">
+        <div id="view-envies" class="scroll">
+          <h2 style="margin-bottom: 14px">Touchez une envie, ou posez votre question en bas de l'écran</h2>
+          <div class="chips-grid" id="chips"></div>
+        </div>
+        <div id="view-products" class="hidden" style="display: contents">
+          <div class="row between">
+            <h2 id="products-title"></h2>
+            <div class="row">
+              <button class="btn-small" id="btn-envies">← Mes envies</button>
+              <button class="btn-small" id="btn-autre">Autre sélection</button>
+            </div>
+          </div>
+          <div class="scroll" id="products-scroll"><div class="products-grid" id="products-grid"></div></div>
+        </div>
+        <div class="row hidden" id="scenario-bar">
+          <button class="btn btn-primary" id="btn-keep-scenario">Emporter ce scénario en QR code</button>
+        </div>
+      </section>
+
+      <!-- TEST EXPRESS & PANIER DE SCÉNARIOS -->
+      <section class="panel" id="panel-test" role="tabpanel">
+        <div id="test-start" class="scroll">
+          <h2>Test Express : cinq niveaux, du plus doux au plus audacieux</h2>
+          <p class="muted" style="margin: 8px 0 18px">Gardez de 1 à 5 idées, puis emportez-les discrètement sur votre téléphone.</p>
+          <div class="mode-choice">
+            <button data-mode="solo">En Solo<small>Un moment rien que pour vous, à votre rythme.</small></button>
+            <button data-mode="duo">En Duo<small>Croisez vos envies et choisissez vos défis à deux.</small></button>
+          </div>
+          <button class="btn hidden" id="btn-resume-basket" style="margin-top: 18px"></button>
+        </div>
+        <div id="test-run" class="hidden" style="display: contents">
+          <div class="levels" id="levels"></div>
+          <div class="test-layout">
+            <div class="scroll"><div class="ideas" id="ideas"></div></div>
+            <aside class="basket">
+              <h2 id="basket-title"></h2>
+              <div class="scroll"><ol id="basket-list"></ol></div>
+              <button class="btn btn-primary" id="btn-basket-qr">Afficher le QR code</button>
+              <button class="btn" id="btn-basket-products">Voir les articles assortis</button>
+            </aside>
+          </div>
+          <div class="row">
+            <button class="btn" id="btn-test-restart">← Solo / Duo</button>
+            <button class="btn" id="btn-redraw">Autre tirage</button>
+            <button class="btn btn-primary" id="btn-next-level">Niveau suivant →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- MON PANIER / BON DE CAISSE -->
+      <section class="panel" id="panel-panier" role="tabpanel">
+        <div class="empty" id="cart-empty">
+          <p>Votre panier est encore vide. Dites-moi ce qui vous fait envie et je le composerai avec vous.</p>
+          <button class="btn btn-primary" id="btn-cart-start">Découvrir des articles</button>
+        </div>
+        <div class="cart-layout hidden" id="cart-full">
+          <div class="ticket">
+            <h2 style="color: inherit; margin-bottom: 8px">Bon de caisse</h2>
+            <div class="scroll">
+              <table>
+                <thead><tr><th>Quantité</th><th>Marque</th><th>Modèle et SKU</th><th class="num">Total</th><th></th></tr></thead>
+                <tbody id="cart-lines"></tbody>
+              </table>
+            </div>
+            <p class="ticket-warning hidden" id="cart-warning"></p>
+            <div class="ticket-total"><span>Total TTC</span><strong id="cart-total"></strong></div>
+          </div>
+          <div class="qr-card">
+            <button class="qr-button" id="btn-cart-qr" aria-label="Agrandir le QR code du bon de caisse"><canvas id="cart-qr"></canvas></button>
+            <p>Présentez ce QR code en caisse. Touchez-le pour l'agrandir.</p>
+          </div>
+        </div>
+      </section>
+
+      <form class="chat-bar" id="chat-form">
+        <input type="text" id="chat-input" maxlength="500" placeholder="Parlez à votre Personal Shopper…" autocomplete="off" aria-label="Votre message" />
+        <button type="submit" class="btn btn-primary" id="chat-send">Envoyer</button>
+      </form>
+    </main>
+  </div>
+
+  <dialog id="qr-dialog" aria-labelledby="qr-title">
+    <h2 id="qr-title"></h2>
+    <div class="qr-button"><canvas id="qr-large"></canvas></div>
+    <p class="muted" id="qr-help"></p>
+    <div class="row">
+      <button class="btn hidden" id="qr-prev">← Précédent</button>
+      <button class="btn hidden" id="qr-next">QR suivant →</button>
+      <button class="btn btn-primary" id="qr-close">Fermer</button>
+    </div>
+  </dialog>
+
+  <dialog id="idle-dialog" aria-labelledby="idle-title">
+    <h2 id="idle-title">Toujours là ?</h2>
+    <p class="muted">Par discrétion, l'écran s'efface dans <strong id="idle-count"></strong> secondes.</p>
+    <button class="btn btn-primary" id="idle-stay">Je continue</button>
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="vendor/qrcode-generator-2.0.4.js"></script>
+  <script src="borne.js"></script>
+</body>
+</html>

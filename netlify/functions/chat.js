@@ -1,0 +1,385 @@
+import { env, json, supabase, embeddings, nettoyer, COLONNES_PRODUIT, ErreurPublique } from "../lib/commun.js";
+import { PROMPT_ROUTEUR, PROMPT_VENDEUR, RAYONS } from "../lib/prompts.js";
+import {
+  ajouterSecurite, estPoppers, filtrerLubrifiants, lireNumeros, montantsDans, parleDePoppers, poppersInterdits,
+  produitPublic, texteAjout, texteLimite, texteRefusPoppers, texteRien, texteSelection, verifierReponse
+} from "../lib/regles.js";
+
+const MODELE_ROUTEUR = "openai/gpt-4.1-mini"; /* modèle du classificateur dans le DSL */
+const MODELE_VENDEUR = "openai/gpt-4.1-mini";
+const TEMPERATURE = 0.35;
+const SEUIL_SIMILARITE = 0.25;
+const SEUIL_GUIDES = 0.3;
+const MAX_ARTICLES = 10;
+
+const texteCourt = { type: "string" };
+const texteOuNul = { type: ["string", "null"] };
+const objet = (properties) => ({
+  type: "object", properties, required: Object.keys(properties), additionalProperties: false
+});
+
+const SCHEMA_ROUTEUR = objet({
+  intention: {
+    type: "string",
+    enum: ["produit", "ajout_panier", "univers", "conseil_couple", "poppers_general", "scenario", "test", "panier",
+      "medical_ou_hors_sujet", "salutation"]
+  },
+  recherches: {
+    type: "array",
+    items: objet({ rayon: { type: "string", enum: RAYONS }, requete: texteCourt, marque: texteOuNul })
+  },
+  articles_choisis: { type: "array", items: { type: "integer" } },
+  quantite: { type: "integer" },
+  prix_max: { type: ["number", "null"] },
+  requete_guide: texteOuNul,
+  langue: texteCourt
+});
+
+/* "skus" d'abord : l'IA choisit les articles, puis rédige en accord avec ce choix. */
+const SCHEMA_VENDEUR = objet({
+  skus: { type: "array", items: texteCourt },
+  reply: texteCourt
+});
+
+async function interrogerIA({ model, temperature, max_tokens, messages, nom, schema }) {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env("OPENROUTER_API_KEY")}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model, temperature, max_tokens, messages,
+      response_format: { type: "json_schema", json_schema: { name: nom, strict: true, schema } }
+    }),
+    signal: AbortSignal.timeout(20000)
+  });
+  if (!res.ok) throw new Error(`OpenRouter ${res.status}`);
+  const data = await res.json();
+  return JSON.parse(data.choices[0].message.content);
+}
+
+/* ================= LECTURE DE LA DEMANDE ================= */
+const listeSku = (valeur, max) =>
+  (Array.isArray(valeur) ? valeur : []).filter((s) => typeof s === "string" && s && s.length <= 80).slice(0, max);
+
+function lireDemande(corps) {
+  const message = typeof corps?.message === "string" ? corps.message.trim().slice(0, 2000) : "";
+  if (!message) throw new ErreurPublique("Message vide.");
+  const history = (Array.isArray(corps.history) ? corps.history : [])
+    .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string")
+    .slice(-40)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }));
+  const panier = (Array.isArray(corps.cart) ? corps.cart : [])
+    .filter((l) => typeof l?.sku_base === "string")
+    .slice(0, 50)
+    .map((l) => ({ sku_base: l.sku_base.slice(0, 80), quantite: Math.min(99, Math.max(1, Math.trunc(l.quantite) || 1)) }));
+  return {
+    message,
+    history,
+    panier,
+    affiches: listeSku(corps.shown, 10),       /* dernière liste à l'écran, dans l'ordre */
+    dejaProposes: listeSku(corps.seen, 200),
+    voiceRequested: corps.voice === true       /* la voix est payante : uniquement à la demande */
+  };
+}
+
+/* ================= CATALOGUE SUPABASE ================= */
+async function produitsParSku(skus) {
+  if (!skus.length) return new Map();
+  const liste = [...new Set(skus)].map((s) => `"${s.replace(/["\\]/g, "\\$&")}"`).join(",");
+  const { data } = await supabase(`products?select=${COLONNES_PRODUIT}&sku_base=in.(${encodeURIComponent(liste)})`);
+  return new Map(data.map((p) => [p.sku_base, p]));
+}
+
+async function chercherRayon({ marque }, embedding, prixMax) {
+  const vectorielle = supabase("rpc/match_products", {
+    method: "POST",
+    body: {
+      query_embedding: JSON.stringify(embedding),
+      match_threshold: SEUIL_SIMILARITE,
+      match_count: 14,
+      filter_categorie: null,
+      max_price: prixMax
+    }
+  });
+  /* Une marque nommée est aussi cherchée à la lettre : la similarité seule peut la manquer. */
+  const nom = marque?.replace(/[^\p{L}\p{N} '-]/gu, "").trim();
+  const parMarque = nom
+    ? supabase(`products?select=${COLONNES_PRODUIT}&stock=gt.0&marque=ilike.${encodeURIComponent(`*${nom}*`)}` +
+        `${prixMax ? `&prix_conseille_eur=lte.${prixMax}` : ""}&limit=40`)
+    : { data: [] };
+  const [proches, exacts] = await Promise.all([vectorielle, parMarque]);
+  const idsMarque = new Set(exacts.data.map((p) => p.sku_base));
+  /* Marque + besoin d'abord, puis le reste de la marque, puis les alternatives. */
+  return [
+    ...proches.data.filter((p) => idsMarque.has(p.sku_base)),
+    ...exacts.data.filter((p) => !proches.data.some((q) => q.sku_base === p.sku_base)),
+    ...proches.data.filter((p) => !idsMarque.has(p.sku_base))
+  ].filter((p) => p.stock > 0);
+}
+
+/* Comme le « mélangeur » du DSL : les nouveautés d'abord, dans un ordre qui varie. */
+function selectionner(produits, dejaProposes, max) {
+  const vus = new Set(dejaProposes);
+  const tri = [...produits.filter((p) => !vus.has(p.sku_base)), ...produits.filter((p) => vus.has(p.sku_base))].slice(0, max);
+  for (let i = tri.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [tri[i], tri[j]] = [tri[j], tri[i]];
+  }
+  return tri;
+}
+
+/* ================= GUIDES EXPERTS ================= */
+/* La base ne fournit pas de fonction de recherche pour les guides : la similarité est calculée ici.
+   Les embeddings d'OpenAI sont normalisés, le produit scalaire suffit. */
+let cacheGuides = { expire: 0, guides: [] };
+
+async function chargerGuides() {
+  if (cacheGuides.expire > Date.now()) return cacheGuides.guides;
+  const { data } = await supabase("guides_experts?select=titre,contenu,embedding&embedding=not.is.null&limit=500");
+  const guides = data.map((g) => ({ ...g, embedding: Float32Array.from(JSON.parse(g.embedding)) }));
+  cacheGuides = { expire: Date.now() + 5 * 60 * 1000, guides };
+  return guides;
+}
+
+async function chercherGuides(embedding) {
+  if (!embedding) return [];
+  const guides = await chargerGuides();
+  return guides
+    .map((g) => ({ g, score: g.embedding.reduce((s, v, i) => s + v * embedding[i], 0) }))
+    .filter(({ score }) => score >= SEUIL_GUIDES)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4)
+    .map(({ g }) => ({ titre: nettoyer(g.titre), contenu: nettoyer(g.contenu).slice(0, 2500) }));
+}
+
+/* ================= VOIX ================= */
+async function synthetiserVoix(reply) {
+  try {
+    const res = await fetch("https://api.openai.com/v1/audio/speech", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env("OPENAI_API_KEY")}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: "tts-1",
+        voice: "onyx",
+        speed: 0.98,
+        input: reply.replace(/[*_#⚠️]/gu, "").slice(0, 3000)
+      }),
+      signal: AbortSignal.timeout(25000)
+    });
+    if (!res.ok) throw new Error(`OpenAI voix ${res.status}`);
+    return Buffer.from(await res.arrayBuffer()).toString("base64");
+  } catch (err) {
+    console.error("Voix indisponible :", err);
+    return null;
+  }
+}
+
+/* ================= CONSTRUCTION DE LA RÉPONSE ================= */
+const ficheIA = (p) => ({
+  sku_base: p.sku_base, marque: nettoyer(p.marque), modele: nettoyer(p.modele), categorie: nettoyer(p.categorie),
+  prix_conseille_eur: p.prix_conseille_eur, sens_associe: nettoyer(p.sens_associe),
+  mode_stimulation: nettoyer(p.mode_stimulation), profil_et_age: nettoyer(p.profil_et_age),
+  niveau_experience: nettoyer(p.niveau_experience), compatibilite_soin: nettoyer(p.compatibilite_soin),
+  description: nettoyer(p.description_courte).slice(0, 600)
+});
+
+const nomCourt = (p) => `${nettoyer(p.marque)} - ${nettoyer(p.modele)}`;
+
+function quotaPour(nbRayons) {
+  if (nbRayons === 0) return "aucun article";
+  if (nbRayons === 1) return "3 articles différents (jusqu'à 6 si le client demande toute une gamme)";
+  if (nbRayons <= 4) return `2 articles différents par rayon, soit ${nbRayons * 2} au total`;
+  return "1 article phare par rayon, 10 au maximum";
+}
+
+async function router(demande, connus) {
+  const { message, history, panier, affiches } = demande;
+  const contexte = {
+    panier: panier.map((l) => connus.get(l.sku_base)).filter(Boolean).map(nomCourt),
+    derniere_liste: affiches.map((s, i) => connus.has(s) && `${i + 1}. ${nomCourt(connus.get(s))}`).filter(Boolean)
+  };
+  try {
+    const plan = await interrogerIA({
+      model: MODELE_ROUTEUR,
+      temperature: 0,
+      max_tokens: 700,
+      nom: "routage",
+      schema: SCHEMA_ROUTEUR,
+      messages: [
+        { role: "system", content: `${PROMPT_ROUTEUR}\n\n<contexte>${JSON.stringify(contexte)}</contexte>` },
+        ...history.slice(-8),
+        { role: "user", content: message }
+      ]
+    });
+    const vus = new Set();
+    plan.recherches = plan.recherches.filter((r) => r.requete.trim() && !vus.has(r.rayon) && vus.add(r.rayon));
+    plan.prix_max = plan.prix_max > 0 ? plan.prix_max : null;
+    plan.langue = plan.langue.toLowerCase().slice(0, 2);
+    return plan;
+  } catch (err) {
+    if (err instanceof ErreurPublique) throw err;
+    console.error("Routeur indisponible, recherche directe :", err);
+    return {
+      intention: "produit", recherches: [{ rayon: null, requete: message, marque: null }], articles_choisis: [], quantite: 1,
+      prix_max: null, requete_guide: message, langue: "fr"
+    };
+  }
+}
+
+async function repondre(demande) {
+  const { message, history, panier, affiches, dejaProposes } = demande;
+  const messagesClient = [...history.filter((m) => m.role === "user").map((m) => m.content), message];
+  const interdits = poppersInterdits(messagesClient);
+
+  const connus = await produitsParSku([...affiches, ...panier.map((l) => l.sku_base)]);
+  const plan = await router(demande, connus);
+  const { langue } = plan;
+  let { intention } = plan;
+
+  /* Protocole poppers, temps 2 : les molécules ont déjà été expliquées, la réponse du client ouvre le rayon. */
+  if (intention === "poppers_general" && history.some((m) => m.role === "assistant" && /hexyle?/i.test(m.content))) {
+    intention = "produit";
+    plan.recherches = [{ rayon: "poppers", requete: `poppers nitrite flacon ${message}`, marque: null }];
+  }
+
+  const sujetPoppers = parleDePoppers(message) || intention === "poppers_general" ||
+    plan.recherches.some((r) => r.rayon === "poppers");
+
+  /* Garde-fou 1 : contre-indication connue → aucun conseil poppers, sans passer par l'IA. */
+  if (interdits && sujetPoppers) {
+    return { reply: texteRefusPoppers(langue), products: [], poppersInterdits: true };
+  }
+
+  /* « le 2 », « 1, 3 » : lecture exacte des positions. « le rouge », « le Satisfyer » : position donnée par le routeur.
+     L'IA qui rédige ne décide jamais d'un ajout, elle confirme ce qui est fait. */
+  const listeAffichee = affiches.map((s) => connus.get(s));
+  const numerosLus = listeAffichee.length ? lireNumeros(message) : null;
+  if (numerosLus) intention = "ajout_panier";
+  const numeros = numerosLus || (intention === "ajout_panier" ? [...new Set(plan.articles_choisis)] : []);
+  const horsListe = numeros.filter((n) => n < 1 || n > listeAffichee.length);
+  const choisis = numeros.map((n) => listeAffichee[n - 1]).filter((p) => p && !(interdits && estPoppers(p)));
+  /* « trois Rush » : quantité réellement ajoutable, plafonnée au stock restant. */
+  const voulue = !numerosLus && choisis.length === 1 ? Math.min(99, Math.max(1, plan.quantite)) : 1;
+  const dejaAuPanier = new Map(panier.map((l) => [l.sku_base, l.quantite]));
+  const ajouts = choisis
+    .map((p) => ({ ...p, quantite: Math.min(voulue, p.stock - (dejaAuPanier.get(p.sku_base) || 0)) }))
+    .filter((p) => p.quantite > 0);
+  const limites = choisis.filter((p) => (ajouts.find((a) => a.id === p.id)?.quantite || 0) < voulue);
+
+  /* Protocole poppers, temps 1 : une question générale n'affiche aucun flacon. */
+  const sansArticle = ["univers", "conseil_couple", "poppers_general", "scenario", "test", "panier", "salutation"];
+  const recherches = sansArticle.includes(intention) ? [] : plan.recherches.slice(0, MAX_ARTICLES);
+
+  const requetes = [...recherches.map((r) => r.requete), ...(plan.requete_guide ? [plan.requete_guide] : [])];
+  const vecteurs = await embeddings(requetes);
+  const [resultats, guides] = await Promise.all([
+    Promise.all(recherches.map((r, i) => chercherRayon(r, vecteurs[i], plan.prix_max))),
+    chercherGuides(plan.requete_guide ? vecteurs.at(-1) : null).catch((err) => {
+      console.error("Guides indisponibles :", err);
+      return [];
+    })
+  ]);
+
+  const lignesPanier = panier.filter((l) => connus.has(l.sku_base)).map((l) => ({ ...connus.get(l.sku_base), quantite: l.quantite }));
+  const parRayon = recherches.length <= 1 ? 9 : recherches.length <= 4 ? 6 : 4;
+  const candidats = new Map();
+  resultats.forEach((produits, i) => {
+    let liste = filtrerLubrifiants(produits, [...lignesPanier, ...ajouts], recherches.map((r) => r.rayon));
+    /* Le rayon poppers ne contient que des poppers, et aucun autre rayon n'en propose. */
+    const { rayon } = recherches[i];
+    if (rayon === "poppers") liste = liste.filter(estPoppers);
+    if (interdits || (rayon && rayon !== "poppers")) liste = liste.filter((p) => !estPoppers(p));
+    for (const p of selectionner(liste, dejaProposes, parRayon)) candidats.set(p.sku_base, p);
+  });
+
+  /* Garde-fou 2 : aucune fiche trouvée → réponse fixe, l'IA n'a pas l'occasion d'inventer un article. */
+  if (intention === "produit" && !candidats.size) return { reply: texteRien(langue), products: [] };
+
+  const totalPanier = lignesPanier.reduce((s, p) => s + Math.round(p.prix_conseille_eur * 100) * p.quantite, 0) / 100;
+  const contexte = [
+    `<intention>${intention}</intention>`,
+    `<langue>${langue}</langue>`,
+    `<quota>${quotaPour(recherches.length)}</quota>`,
+    `<panier>${JSON.stringify(lignesPanier.map((p) => ({ quantite: p.quantite, ...ficheIA(p) })))}</panier>`,
+    `<derniere_liste>${JSON.stringify((ajouts.length ? [] : listeAffichee).map((p, i) => p && { numero: i + 1, sku_base: p.sku_base, article: nomCourt(p) }).filter(Boolean))}</derniere_liste>`,
+    `<ajout_confirme>${JSON.stringify(ajouts.map((p) => ({ quantite: p.quantite, ...ficheIA(p) })))}</ajout_confirme>`,
+    horsListe.length ? `<hors_liste>Les numéros ${horsListe.join(", ")} n'existent pas dans la liste affichée (1 à ${listeAffichee.length}) : signale-le et demande de préciser.</hors_liste>` : "",
+    `<guides>${JSON.stringify(guides)}</guides>`,
+    `<fiches>${JSON.stringify([...candidats.values()].map(ficheIA))}</fiches>`,
+    `Rédige "reply" dans la langue « ${langue} », quelle que soit la langue des fiches.`
+  ].join("\n");
+
+  let ia;
+  try {
+    ia = await interrogerIA({
+      model: MODELE_VENDEUR,
+      temperature: TEMPERATURE,
+      max_tokens: 1400,
+      nom: "conseil",
+      schema: SCHEMA_VENDEUR,
+      messages: [
+        { role: "system", content: `${PROMPT_VENDEUR}\n\n${contexte}` },
+        ...history.slice(-12),
+        /* Le choix est déjà résolu : on nomme l'article plutôt que de laisser l'IA réinterpréter « le 2 ». */
+        { role: "user", content: ajouts.length ? `${message}\n(→ ${ajouts.map(nomCourt).join(" ; ")})` : message }
+      ]
+    });
+  } catch (err) {
+    if (!candidats.size && !ajouts.length) throw err;
+    console.error("Vendeur indisponible, sélection directe :", err);
+    ia = { reply: ajouts.length ? "" : texteSelection(langue), skus: [...candidats.keys()].slice(0, 3) };
+  }
+
+  /* Garde-fou 3 : seuls des articles réellement lus dans la base, et en stock, sortent d'ici. */
+  const produits = [...new Set(ia.skus)].map((s) => candidats.get(s)).filter(Boolean).slice(0, MAX_ARTICLES);
+
+  /* Garde-fou 4 : les montants cités doivent exister. */
+  let reply = verifierReponse(ia.reply, [
+    ...[...produits, ...lignesPanier, ...ajouts].map((p) => Number(p.prix_conseille_eur)),
+    produits.reduce((s, p) => s + Number(p.prix_conseille_eur), 0),
+    totalPanier,
+    ...messagesClient.flatMap(montantsDans)
+  ]);
+  /* La confirmation d'ajout vient du serveur : elle nomme exactement ce qui entre dans le panier. */
+  if (ajouts.length) reply = [texteAjout(langue, ajouts.map((p) => `${p.quantite} x ${nomCourt(p)}`)), reply].filter(Boolean).join("\n\n");
+  if (limites.length) reply = [texteLimite(langue, limites.map(nomCourt)), reply].filter(Boolean).join("\n\n");
+  reply ||= texteSelection(langue);
+
+  /* Garde-fou 5 : précautions poppers ajoutées automatiquement. */
+  if (sujetPoppers || parleDePoppers(reply) || [...produits, ...ajouts].some(estPoppers)) {
+    reply = ajouterSecurite(reply, langue);
+  }
+
+  return {
+    reply,
+    products: produits.map(produitPublic),
+    ...(ajouts.length && { cartAdd: ajouts.map((p) => ({ ...produitPublic(p), quantite: p.quantite })) }),
+    ...(intention === "test" && { tab: "test" }),
+    ...(intention === "panier" && { tab: "panier" }),
+    ...(intention === "scenario" && lignesPanier.length && { scenario: true })
+  };
+}
+
+export default async (req) => {
+  try {
+    const demande = lireDemande(await req.json().catch(() => null));
+    const reponse = await repondre(demande);
+    const audioBase64 = demande.voiceRequested ? await synthetiserVoix(reponse.reply) : null;
+    return json({ ...reponse, audioBase64 });
+  } catch (err) {
+    if (err instanceof ErreurPublique) return json({ error: err.message }, err.status);
+    console.error("chat :", err);
+    return json({ error: "Le conseiller est momentanément indisponible." }, 502);
+  }
+};
+
+export const config = {
+  path: "/api/chat",
+  method: "POST",
+  rateLimit: { windowLimit: 40, windowSize: 60, aggregateBy: ["ip", "domain"] }
+};

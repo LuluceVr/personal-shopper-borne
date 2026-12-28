@@ -2,8 +2,12 @@
   publish = "public"
   functions = "netlify/functions"
 
-# Les routes /api/chat, /api/inspirations et /api/admin-products sont déclarées
+# Les routes /api/chat, /api/suggestions, /api/fiche, /api/inspirations et /api/admin-products sont déclarées
 # dans chaque fonction (export const config), avec leur limite de débit.
+
+# Vignettes de la bande de suggestions, réduites par le CDN d'images de Netlify
+[images]
+  remote_images = ['https://store\.dreamlove\.es/productos/imagenes/.*']
 
 [[headers]]
   for = "/*"

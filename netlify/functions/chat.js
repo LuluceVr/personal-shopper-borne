@@ -1,4 +1,6 @@
-import { env, json, supabase, embeddings, nettoyer, COLONNES_PRODUIT, ErreurPublique } from "../lib/commun.js";
+import { env, json, supabase, embeddings, nettoyer, ErreurPublique } from "../lib/commun.js";
+import { alterner, chercherRayon, produitsParSku, selectionner } from "../lib/catalogue.js";
+import { interrogerIA, objet } from "../lib/ia.js";
 import { PROMPT_ROUTEUR, PROMPT_VENDEUR, RAYONS } from "../lib/prompts.js";
 import {
   ajouterSecurite, estPoppers, filtrerLubrifiants, lireNumeros, montantsDans, parleDePoppers, poppersInterdits,
@@ -8,21 +10,20 @@ import {
 const MODELE_ROUTEUR = "openai/gpt-4.1-mini"; /* modèle du classificateur dans le DSL */
 const MODELE_VENDEUR = "openai/gpt-4.1-mini";
 const TEMPERATURE = 0.35;
-const SEUIL_SIMILARITE = 0.25;
 const SEUIL_GUIDES = 0.3;
 const MAX_ARTICLES = 10;
+const MAX_SUGGESTIONS = 18;
+/* Échange sans recherche d'article : la bande de suggestions suit alors le thème de la conversation. */
+const THEMES_BANDE = { univers: "panier", conseil_couple: "couple", scenario: "scenario" };
 
 const texteCourt = { type: "string" };
 const texteOuNul = { type: ["string", "null"] };
-const objet = (properties) => ({
-  type: "object", properties, required: Object.keys(properties), additionalProperties: false
-});
 
 const SCHEMA_ROUTEUR = objet({
   intention: {
     type: "string",
     enum: ["produit", "ajout_panier", "univers", "conseil_couple", "poppers_general", "scenario", "test", "panier",
-      "medical_ou_hors_sujet", "salutation"]
+      "panier_modifie", "medical_ou_hors_sujet", "salutation"]
   },
   recherches: {
     type: "array",
@@ -41,31 +42,28 @@ const SCHEMA_VENDEUR = objet({
   reply: texteCourt
 });
 
-async function interrogerIA({ model, temperature, max_tokens, messages, nom, schema }) {
-  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env("OPENROUTER_API_KEY")}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model, temperature, max_tokens, messages,
-      response_format: { type: "json_schema", json_schema: { name: nom, strict: true, schema } }
-    }),
-    signal: AbortSignal.timeout(20000)
-  });
-  if (!res.ok) throw new Error(`OpenRouter ${res.status}`);
-  const data = await res.json();
-  return JSON.parse(data.choices[0].message.content);
-}
-
 /* ================= LECTURE DE LA DEMANDE ================= */
 const listeSku = (valeur, max) =>
   (Array.isArray(valeur) ? valeur : []).filter((s) => typeof s === "string" && s && s.length <= 80).slice(0, max);
 
+/* Ajout, retrait ou quantité modifiée au doigt : la borne prévient le conseiller, sans message écrit. */
+function lireEvenement(liste) {
+  const changements = (Array.isArray(liste) ? liste : [])
+    .filter((c) => typeof c?.sku_base === "string" && c.sku_base && c.sku_base.length <= 80)
+    .slice(0, 20)
+    .map((c) => ({
+      sku_base: c.sku_base,
+      avant: Math.min(99, Math.max(0, Math.trunc(c.avant) || 0)),
+      apres: Math.min(99, Math.max(0, Math.trunc(c.apres) || 0))
+    }))
+    .filter((c) => c.avant !== c.apres);
+  return changements.length ? changements : null;
+}
+
 function lireDemande(corps) {
   const message = typeof corps?.message === "string" ? corps.message.trim().slice(0, 2000) : "";
-  if (!message) throw new ErreurPublique("Message vide.");
+  const evenement = lireEvenement(corps?.event);
+  if (!message && !evenement) throw new ErreurPublique("Message vide.");
   const history = (Array.isArray(corps.history) ? corps.history : [])
     .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string")
     .slice(-40)
@@ -75,59 +73,16 @@ function lireDemande(corps) {
     .slice(0, 50)
     .map((l) => ({ sku_base: l.sku_base.slice(0, 80), quantite: Math.min(99, Math.max(1, Math.trunc(l.quantite) || 1)) }));
   return {
-    message,
+    message: evenement ? "" : message,
+    evenement,
     history,
     panier,
     affiches: listeSku(corps.shown, 10),       /* dernière liste à l'écran, dans l'ordre */
     dejaProposes: listeSku(corps.seen, 200),
+    /* langue de l'échange ou drapeau choisi : départage les messages trop courts */
+    langueEcran: /^[a-z]{2}$/.test(corps.langue) ? corps.langue : "fr",
     voiceRequested: corps.voice === true       /* la voix est payante : uniquement à la demande */
   };
-}
-
-/* ================= CATALOGUE SUPABASE ================= */
-async function produitsParSku(skus) {
-  if (!skus.length) return new Map();
-  const liste = [...new Set(skus)].map((s) => `"${s.replace(/["\\]/g, "\\$&")}"`).join(",");
-  const { data } = await supabase(`products?select=${COLONNES_PRODUIT}&sku_base=in.(${encodeURIComponent(liste)})`);
-  return new Map(data.map((p) => [p.sku_base, p]));
-}
-
-async function chercherRayon({ marque }, embedding, prixMax) {
-  const vectorielle = supabase("rpc/match_products", {
-    method: "POST",
-    body: {
-      query_embedding: JSON.stringify(embedding),
-      match_threshold: SEUIL_SIMILARITE,
-      match_count: 14,
-      filter_categorie: null,
-      max_price: prixMax
-    }
-  });
-  /* Une marque nommée est aussi cherchée à la lettre : la similarité seule peut la manquer. */
-  const nom = marque?.replace(/[^\p{L}\p{N} '-]/gu, "").trim();
-  const parMarque = nom
-    ? supabase(`products?select=${COLONNES_PRODUIT}&stock=gt.0&marque=ilike.${encodeURIComponent(`*${nom}*`)}` +
-        `${prixMax ? `&prix_conseille_eur=lte.${prixMax}` : ""}&limit=40`)
-    : { data: [] };
-  const [proches, exacts] = await Promise.all([vectorielle, parMarque]);
-  const idsMarque = new Set(exacts.data.map((p) => p.sku_base));
-  /* Marque + besoin d'abord, puis le reste de la marque, puis les alternatives. */
-  return [
-    ...proches.data.filter((p) => idsMarque.has(p.sku_base)),
-    ...exacts.data.filter((p) => !proches.data.some((q) => q.sku_base === p.sku_base)),
-    ...proches.data.filter((p) => !idsMarque.has(p.sku_base))
-  ].filter((p) => p.stock > 0);
-}
-
-/* Comme le « mélangeur » du DSL : les nouveautés d'abord, dans un ordre qui varie. */
-function selectionner(produits, dejaProposes, max) {
-  const vus = new Set(dejaProposes);
-  const tri = [...produits.filter((p) => !vus.has(p.sku_base)), ...produits.filter((p) => vus.has(p.sku_base))].slice(0, max);
-  for (let i = tri.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [tri[i], tri[j]] = [tri[j], tri[i]];
-  }
-  return tri;
 }
 
 /* ================= GUIDES EXPERTS ================= */
@@ -197,9 +152,20 @@ function quotaPour(nbRayons) {
   return "1 article phare par rayon, 10 au maximum";
 }
 
+function decrireEvenement(evenement, connus) {
+  const lignes = evenement.filter((c) => connus.has(c.sku_base)).map(({ sku_base, avant, apres }) => {
+    const nom = nomCourt(connus.get(sku_base));
+    if (!avant) return `ajout au panier : ${nom}${apres > 1 ? ` (${apres} exemplaires)` : ""}`;
+    if (!apres) return `retrait du panier : ${nom}`;
+    return `quantité modifiée : ${nom}, de ${avant} à ${apres}`;
+  });
+  return lignes.length ? `<evenement_borne>${lignes.join("\n")}</evenement_borne>` : null;
+}
+
 async function router(demande, connus) {
-  const { message, history, panier, affiches } = demande;
+  const { message, history, panier, affiches, langueEcran } = demande;
   const contexte = {
+    langue_ecran: langueEcran,
     panier: panier.map((l) => connus.get(l.sku_base)).filter(Boolean).map(nomCourt),
     derniere_liste: affiches.map((s, i) => connus.has(s) && `${i + 1}. ${nomCourt(connus.get(s))}`).filter(Boolean)
   };
@@ -226,18 +192,27 @@ async function router(demande, connus) {
     console.error("Routeur indisponible, recherche directe :", err);
     return {
       intention: "produit", recherches: [{ rayon: null, requete: message, marque: null }], articles_choisis: [], quantite: 1,
-      prix_max: null, requete_guide: message, langue: "fr"
+      prix_max: null, requete_guide: message, langue: langueEcran
     };
   }
 }
 
 async function repondre(demande) {
-  const { message, history, panier, affiches, dejaProposes } = demande;
-  const messagesClient = [...history.filter((m) => m.role === "user").map((m) => m.content), message];
+  const { evenement, history, panier, affiches, dejaProposes } = demande;
+  const messagesClient = [...history.filter((m) => m.role === "user").map((m) => m.content), demande.message];
   const interdits = poppersInterdits(messagesClient);
 
-  const connus = await produitsParSku([...affiches, ...panier.map((l) => l.sku_base)]);
-  const plan = await router(demande, connus);
+  const connus = await produitsParSku([
+    ...affiches, ...panier.map((l) => l.sku_base), ...(evenement || []).map((c) => c.sku_base)
+  ]);
+  const message = evenement ? decrireEvenement(evenement, connus) : demande.message;
+  if (!message) throw new ErreurPublique("Article introuvable.", 404);
+  const plan = await router({ ...demande, message }, connus);
+  if (evenement) {
+    /* L'événement est rédigé en français par la borne : la langue vient de l'échange, et rien n'est à ajouter. */
+    Object.assign(plan, { intention: "panier_modifie", langue: demande.langueEcran, prix_max: null });
+    plan.recherches = plan.recherches.filter((r) => r.rayon && r.rayon !== "poppers");
+  }
   const { langue } = plan;
   let { intention } = plan;
 
@@ -258,7 +233,7 @@ async function repondre(demande) {
   /* « le 2 », « 1, 3 » : lecture exacte des positions. « le rouge », « le Satisfyer » : position donnée par le routeur.
      L'IA qui rédige ne décide jamais d'un ajout, elle confirme ce qui est fait. */
   const listeAffichee = affiches.map((s) => connus.get(s));
-  const numerosLus = listeAffichee.length ? lireNumeros(message) : null;
+  const numerosLus = !evenement && listeAffichee.length ? lireNumeros(message) : null;
   if (numerosLus) intention = "ajout_panier";
   const numeros = numerosLus || (intention === "ajout_panier" ? [...new Set(plan.articles_choisis)] : []);
   const horsListe = numeros.filter((n) => n < 1 || n > listeAffichee.length);
@@ -288,12 +263,14 @@ async function repondre(demande) {
   const lignesPanier = panier.filter((l) => connus.has(l.sku_base)).map((l) => ({ ...connus.get(l.sku_base), quantite: l.quantite }));
   const parRayon = recherches.length <= 1 ? 9 : recherches.length <= 4 ? 6 : 4;
   const candidats = new Map();
+  const listesBande = [];
   resultats.forEach((produits, i) => {
     let liste = filtrerLubrifiants(produits, [...lignesPanier, ...ajouts], recherches.map((r) => r.rayon));
     /* Le rayon poppers ne contient que des poppers, et aucun autre rayon n'en propose. */
     const { rayon } = recherches[i];
     if (rayon === "poppers") liste = liste.filter(estPoppers);
     if (interdits || (rayon && rayon !== "poppers")) liste = liste.filter((p) => !estPoppers(p));
+    listesBande.push(liste);
     for (const p of selectionner(liste, dejaProposes, parRayon)) candidats.set(p.sku_base, p);
   });
 
@@ -304,7 +281,7 @@ async function repondre(demande) {
   const contexte = [
     `<intention>${intention}</intention>`,
     `<langue>${langue}</langue>`,
-    `<quota>${quotaPour(recherches.length)}</quota>`,
+    `<quota>${evenement ? "2 à 4 articles complémentaires" : quotaPour(recherches.length)}</quota>`,
     `<panier>${JSON.stringify(lignesPanier.map((p) => ({ quantite: p.quantite, ...ficheIA(p) })))}</panier>`,
     `<derniere_liste>${JSON.stringify((ajouts.length ? [] : listeAffichee).map((p, i) => p && { numero: i + 1, sku_base: p.sku_base, article: nomCourt(p) }).filter(Boolean))}</derniere_liste>`,
     `<ajout_confirme>${JSON.stringify(ajouts.map((p) => ({ quantite: p.quantite, ...ficheIA(p) })))}</ajout_confirme>`,
@@ -332,7 +309,7 @@ async function repondre(demande) {
   } catch (err) {
     if (!candidats.size && !ajouts.length) throw err;
     console.error("Vendeur indisponible, sélection directe :", err);
-    ia = { reply: ajouts.length ? "" : texteSelection(langue), skus: [...candidats.keys()].slice(0, 3) };
+    ia = { reply: ajouts.length || evenement ? "" : texteSelection(langue), skus: [...candidats.keys()].slice(0, 3) };
   }
 
   /* Garde-fou 3 : seuls des articles réellement lus dans la base, et en stock, sortent d'ici. */
@@ -348,16 +325,30 @@ async function repondre(demande) {
   /* La confirmation d'ajout vient du serveur : elle nomme exactement ce qui entre dans le panier. */
   if (ajouts.length) reply = [texteAjout(langue, ajouts.map((p) => `${p.quantite} x ${nomCourt(p)}`)), reply].filter(Boolean).join("\n\n");
   if (limites.length) reply = [texteLimite(langue, limites.map(nomCourt)), reply].filter(Boolean).join("\n\n");
-  reply ||= texteSelection(langue);
+  if (!evenement) reply ||= texteSelection(langue);
 
   /* Garde-fou 5 : précautions poppers ajoutées automatiquement. */
   if (sujetPoppers || parleDePoppers(reply) || [...produits, ...ajouts].some(estPoppers)) {
     reply = ajouterSecurite(reply, langue);
   }
 
+  /* Le reste des articles trouvés alimente la bande défilante : mêmes filtres de sécurité, aucun appel de plus. */
+  const suggestions = alterner(listesBande, {
+    max: MAX_SUGGESTIONS,
+    exclus: [...produits, ...ajouts, ...lignesPanier].map((p) => p.sku_base)
+  });
+
+  /* Panier modifié : la liste que le client regarde reste en place, les idées passent en tête de la bande. */
+  if (evenement) {
+    return { reply, langue, products: [], suggestions: [...produits, ...suggestions].slice(0, MAX_SUGGESTIONS).map(produitPublic) };
+  }
+
   return {
     reply,
+    langue,
     products: produits.map(produitPublic),
+    ...(suggestions.length && { suggestions: suggestions.map(produitPublic) }),
+    ...(THEMES_BANDE[intention] && { themeBande: THEMES_BANDE[intention] }),
     ...(ajouts.length && { cartAdd: ajouts.map((p) => ({ ...produitPublic(p), quantite: p.quantite })) }),
     ...(intention === "test" && { tab: "test" }),
     ...(intention === "panier" && { tab: "panier" }),
@@ -369,7 +360,7 @@ export default async (req) => {
   try {
     const demande = lireDemande(await req.json().catch(() => null));
     const reponse = await repondre(demande);
-    const audioBase64 = demande.voiceRequested ? await synthetiserVoix(reponse.reply) : null;
+    const audioBase64 = demande.voiceRequested && reponse.reply ? await synthetiserVoix(reponse.reply) : null;
     return json({ ...reponse, audioBase64 });
   } catch (err) {
     if (err instanceof ErreurPublique) return json({ error: err.message }, err.status);

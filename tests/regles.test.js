@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { nettoyer } from "../netlify/lib/commun.js";
-import { lireNumeros, verifierReponse, poppersInterdits, filtrerLubrifiants, produitPublic } from "../netlify/lib/regles.js";
+import { lireNumeros, verifierReponse, poppersInterdits, filtrerLubrifiants, produitPublic, rayonsEvoques } from "../netlify/lib/regles.js";
+import { alterner } from "../netlify/lib/catalogue.js";
+import { champsFiables } from "../netlify/functions/fiche.js";
 import "../public/csv.js";
+import "../public/textes.js";
 
 test("numéros : séparateurs, plages et messages ordinaires", () => {
   assert.deepEqual(lireNumeros("le 2"), [2]);
@@ -40,10 +43,40 @@ test("pas de lubrifiant silicone avec un sextoy", () => {
   const toy = [{ marque: "X", modele: "Plug" }];
   assert.deepEqual(filtrerLubrifiants(l, toy, ["lubrifiants"]).map((p) => p.sku_base), ["E"]);
   assert.equal(filtrerLubrifiants(l, [], ["lubrifiants"]).length, 2);
+
+  const tournures = [
+    { sku_base: "T", modele: "PJUR - LUBRIFIANT SILICONE BODYGLIDE", description_courte: "", categorie: "PHARMACIE > Lubrifiants" },
+    { sku_base: "C", modele: "PJUR - LUBRIFIANT PREMIUM", description_courte: "", categorie: "PHARMACIE > Lubrifiants > Base en silicone" }
+  ];
+  assert.deepEqual(filtrerLubrifiants(tournures, [], rayonsEvoques("un lubrifiant pour mon Womanizer")), []);
+});
+
+test("bande : listes alternées, sans doublon de taille ni article exclu", () => {
+  const p = (sku_base, modele, marque = "M") => ({ sku_base, modele, marque, url_image: "https://x/y.jpg" });
+  const lingerie = [p("A1", "M - LUCY TEDDY NOIR L/XL"), p("A2", "M - LUCY TEDDY NOIR XXL/XXXL"), p("A3", "M - DOTTY ENSEMBLE ROUGE S / M")];
+  const huiles = [p("B1", "M - HUILE JASMIN 100 ML"), p("B2", "M - HUILE VANILLE 100 ML"), { ...p("B3", "M - SANS PHOTO"), url_image: null }];
+  assert.deepEqual(alterner([lingerie, huiles], { max: 10 }).map((x) => x.sku_base), ["A1", "B1", "B2", "A3"]);
+  assert.deepEqual(alterner([lingerie, huiles], { max: 2, exclus: ["A1"] }).map((x) => x.sku_base), ["B1", "A2"]);
+  const couleurs = [p("C1", "M - STARLET 3 GRIS"), p("C2", "M - STARLET 3 TURQUOISE")];
+  assert.equal(alterner([couleurs], { max: 10 }).length, 1);
 });
 
 test("les fiches poppers portent toujours l'avertissement", () => {
   assert.ok(produitPublic({ sku_base: "P", marque: "Rush", modele: "Original", categorie: "POPPERS", prix_conseille_eur: 15 }).avertissement);
+});
+
+test("fiche : un champ du catalogue contredit par le nom n'est pas transmis à l'IA", () => {
+  const p = { modele: "ENSEMBLE DE TROIS ANNEAUX PÉNIS", categorie: "SEXTOYS", mode_stimulation: "Vibration ciblée", profil_et_age: "Femme Solo ou Duo" };
+  assert.deepEqual(champsFiables(p), { stimulation: "", profil: "" });
+  assert.equal(champsFiables({ ...p, modele: "MINI VIBRATEUR" }).stimulation, "Vibration ciblée");
+  assert.equal(champsFiables({ ...p, modele: "WOMANIZER", profil_et_age: "Tous âges, idéal 45+ (sécheresse)" }).profil, "");
+});
+
+test("textes : les trois langues ont les mêmes clés et les mêmes variables", () => {
+  const plat = (o, base = "") => Object.entries(o).flatMap(([k, v]) =>
+    typeof v === "string" ? [`${base}${k} ${(v.match(/\{\w+\}/g) || []).sort().join()}`] : plat(v, `${base}${k}.`));
+  assert.deepEqual(plat(TEXTES.en), plat(TEXTES.fr));
+  assert.deepEqual(plat(TEXTES.es), plat(TEXTES.fr));
 });
 
 test("CSV : guillemets, virgules, retours à la ligne, BOM", () => {

@@ -59,6 +59,10 @@ export function lireNumeros(message) {
 const SEXTOY = /womanizer|satisfyer|stimulateur|vibromasseur|vibrant|gode|plug|masturbateur|rabbit|we-vibe|lelo|sextoy/i;
 const RAYONS_SEXTOY = ["toys_femmes", "godes_couples", "anal", "toys_hommes"];
 
+/* Texte libre (sans routeur) : assez pour savoir si les règles « sextoy » et « anal » s'appliquent. */
+export const rayonsEvoques = (texte) =>
+  [SEXTOY.test(texte) && "toys_femmes", /\banal|plug|prostat/i.test(texte) && "anal"].filter(Boolean);
+
 /* Un lubrifiant silicone, hybride ou de fisting n'est jamais proposé avec un sextoy. */
 export function filtrerLubrifiants(produits, panier, rayons) {
   const avecSextoy = rayons.some((r) => RAYONS_SEXTOY.includes(r)) ||
@@ -68,7 +72,8 @@ export function filtrerLubrifiants(produits, panier, rayons) {
   return produits.filter((p) => {
     const texte = `${p.modele} ${p.description_courte}`.toLowerCase();
     if (!/lubrif/.test(`${texte} ${p.categorie}`.toLowerCase())) return true;
-    if (/base silicone|de silicone|hybrid|fisting/.test(texte)) return false;
+    if (/base (en |de )?silicone|de silicone|lubrifiant (au |en )?silicone|hybrid|fisting/.test(texte)) return false;
+    if (/base (en |de )?silicone/i.test(p.categorie)) return false;
     return demandeAnale || !/lubrifiant anal|gel anal/.test(texte);
   });
 }

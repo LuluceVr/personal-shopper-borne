@@ -253,20 +253,112 @@
 
     /* ================= ENVIES RAPIDES ================= */
     #view-envies { display: flex; flex-direction: column; }
-    .chips-grid { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; gap: 12px; }
+    .chips-grid { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; }
     .chip-btn {
-      min-height: 84px;
-      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 132px;
+      padding: 10px;
       border-radius: 14px;
       border: 1px solid var(--border-gold);
-      background: var(--bg-card);
-      font-size: 1.05rem;
-      font-weight: 600;
-      line-height: 1.35;
-      text-align: left;
+      background: radial-gradient(circle at 50% 24%, #34225c 0%, var(--bg-card) 62%);
+      font-size: 1.02rem;
+      font-weight: 650;
+      line-height: 1.25;
+      text-align: center;
+      text-wrap: balance;
+      transition: transform 0.15s ease, border-color 0.15s ease;
     }
-    .chip-btn small { display: block; margin-top: 4px; font-size: 0.88rem; font-weight: 400; color: var(--text-muted); }
-    .chip-btn:active { background: rgba(245, 197, 66, 0.16); border-color: var(--gold); }
+    .chip-btn svg {
+      flex-shrink: 0;
+      width: clamp(46px, 8.4dvh, 84px);
+      height: clamp(46px, 8.4dvh, 84px);
+      margin-bottom: 8px;
+      fill: none;
+      stroke: url(#trait-or);
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .chip-btn svg .rose { fill: url(#fond-rose); }
+    .chip-btn svg .voile { fill: rgba(245, 197, 66, 0.13); }
+    /* Deux lignes réservées au titre : icônes et textes restent alignés d'un bouton à l'autre */
+    .chip-btn span { display: grid; place-content: center; min-height: 2.5em; }
+    .chip-btn small { display: block; margin-top: 4px; font-size: 0.86rem; font-weight: 400; line-height: 1.3; color: var(--text-muted); }
+    .chip-btn:active { transform: scale(0.97); background: rgba(245, 197, 66, 0.16); border-color: var(--gold); }
+
+    /* ================= BANDE DE SUGGESTIONS ================= */
+    /* Compacte par défaut (vignettes seules) ; en grand sur l'accueil, où la place est libre. */
+    .bande { --vignette: 62px; flex-shrink: 0; padding: 9px 0; border-top: 1px solid var(--border-gold); background: rgba(21, 14, 38, 0.8); }
+    .bande-entete { display: none; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 20px 9px; }
+    .bande-entete p { font-size: 0.86rem; color: var(--text-muted); white-space: nowrap; }
+    .bande-fenetre {
+      overflow: hidden;
+      touch-action: pan-y;
+      cursor: grab;
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+    }
+    .bande-piste { display: flex; width: max-content; will-change: transform; transition: opacity 0.25s ease; }
+    .bande-piste.change { opacity: 0; }
+    .bande-lot { display: flex; flex-shrink: 0; }
+    .vignette { flex-shrink: 0; width: calc(var(--vignette) + 10px); padding: 0 5px; border: none; background: none; text-align: center; }
+    .vignette:focus-visible { outline: none; }
+    .vignette:focus-visible .vignette-photo { outline: 3px solid var(--gold-light); outline-offset: -3px; }
+    .vignette-photo { display: block; width: var(--vignette); height: var(--vignette); border-radius: 12px; background: #fff; overflow: hidden; }
+    .vignette-photo img { width: 100%; height: 100%; object-fit: contain; padding: 4px; pointer-events: none; }
+    .vignette:active .vignette-photo { transform: scale(0.96); }
+    .vignette-nom, .vignette-prix { display: none; }
+    .vignette-attente { width: calc(var(--vignette) + 10px); padding: 0 5px; }
+    .vignette-attente span { display: block; height: var(--vignette); border-radius: 12px; background: var(--bg-card); animation: attente 1.4s ease-in-out infinite alternate; }
+    @keyframes attente { from { opacity: 0.5; } to { opacity: 1; } }
+
+    #panel-conseils.active:has(#view-envies:not(.hidden)) ~ .bande { --vignette: clamp(84px, 14dvh, 150px); padding: 12px 0; }
+    #panel-conseils.active:has(#view-envies:not(.hidden)) ~ .bande .bande-entete { display: flex; }
+    #panel-conseils.active:has(#view-envies:not(.hidden)) ~ .bande .vignette-nom {
+      display: block;
+      margin-top: 6px;
+      font-size: 0.8rem;
+      line-height: 1.25;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #panel-conseils.active:has(#view-envies:not(.hidden)) ~ .bande .vignette-prix { display: block; font-size: 0.92rem; font-weight: 750; }
+
+    /* Grand écran : la place permet deux lignes de nom */
+    @media (min-width: 901px) and (min-height: 900px) {
+      #panel-conseils.active:has(#view-envies:not(.hidden)) ~ .bande .vignette-nom {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        min-height: 2.5em;
+        white-space: normal;
+      }
+    }
+    /* Borne 1280 × 800 : les huit envies et la bande tiennent sans défilement */
+    @media (min-width: 901px) and (max-height: 860px) {
+      .chip-btn { min-height: 118px; padding: 6px 8px; font-size: 0.96rem; }
+      .chip-btn svg { width: 54px; height: 54px; margin-bottom: 4px; }
+      .chip-btn small { margin-top: 2px; font-size: 0.82rem; line-height: 1.25; }
+      #panel-conseils.active:has(#view-envies:not(.hidden)) ~ .bande { --vignette: 92px; padding: 9px 0; }
+      #panel-conseils.active:has(#view-envies:not(.hidden)) ~ .bande .vignette-nom { margin-top: 4px; }
+    }
+
+    /* La bande prend 80 px : la photo cède la place pour que « Ajouter au panier » reste visible */
+    @media (min-width: 901px) and (max-height: 860px) { .products-grid .product-photo { height: 160px; } }
+
+    #fiche-dialog { width: min(92vw, 400px); padding: 16px; }
+    #fiche-carte { width: 100%; min-height: 0; overflow-y: auto; text-align: left; }
+    #fiche-carte .product-card { border: none; background: none; animation: none; }
+    #fiche-carte .product-photo { height: min(38dvh, 300px); border-radius: 12px; overflow: hidden; }
+    #fiche-carte .product-num { display: none; }
+    #fiche-carte .product-info { padding: 12px 0 0; }
+    #fiche-carte .product-desc { -webkit-line-clamp: 6; }
+    #fiche-fermer { width: 100%; }
 
     /* ================= CARTES PRODUITS ================= */
     .products-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-content: start; }
@@ -502,7 +594,10 @@
       .panel { padding: 12px; }
       .products-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
       .product-photo { height: 150px; }
-      .chips-grid { grid-template-columns: 1fr; }
+      .chips-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .chip-btn { min-height: 118px; font-size: 0.95rem; }
+      .bande, #panel-conseils.active:has(#view-envies:not(.hidden)) ~ .bande { --vignette: 56px; padding: 7px 0; }
+      #panel-conseils.active:has(#view-envies:not(.hidden)) ~ .bande :is(.bande-entete, .vignette-nom, .vignette-prix) { display: none; }
       .test-layout, .cart-layout { display: flex; flex-direction: column; overflow-y: auto; }
       .test-layout .scroll, .cart-layout .scroll, .ticket { flex: none; overflow: visible; }
       .level { font-size: 0.72rem; }
@@ -516,6 +611,13 @@
   </style>
 </head>
 <body>
+  <!-- Dégradés communs aux icônes des envies -->
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="trait-or" gradientUnits="userSpaceOnUse" x1="6" y1="4" x2="42" y2="44"><stop offset="0" stop-color="#ffe9a8" /><stop offset="1" stop-color="#e0a82e" /></linearGradient>
+      <linearGradient id="fond-rose" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9db0" /><stop offset="1" stop-color="#c93f6b" /></linearGradient>
+    </defs>
+  </svg>
   <div class="app-shell">
     <aside class="shopper-pane">
       <div class="avatar-wrapper state-idle" id="avatar-wrapper">
@@ -543,7 +645,7 @@
       <!-- CONSEILS & CARTES PRODUITS -->
       <section class="panel active" id="panel-conseils" role="tabpanel">
         <div id="view-envies" class="scroll">
-          <h2 style="margin-bottom: 14px">Touchez une envie, ou posez votre question en bas de l'écran</h2>
+          <h2 style="margin-bottom: 12px">Touchez une envie, ou posez votre question en bas de l'écran</h2>
           <div class="chips-grid" id="chips"></div>
         </div>
         <div id="view-products" class="hidden" style="display: contents">
@@ -616,6 +718,15 @@
         </div>
       </section>
 
+      <!-- SUGGESTIONS QUI DÉFILENT, AJUSTÉES À LA DEMANDE -->
+      <section class="bande" id="bande" aria-labelledby="bande-titre">
+        <div class="bande-entete">
+          <h2 id="bande-titre"></h2>
+          <p>Touchez une photo pour en savoir plus</p>
+        </div>
+        <div class="bande-fenetre" id="bande-fenetre"><div class="bande-piste" id="bande-piste"></div></div>
+      </section>
+
       <form class="chat-bar" id="chat-form">
         <input type="text" id="chat-input" maxlength="500" placeholder="Parlez à votre Personal Shopper…" autocomplete="off" aria-label="Votre message" />
         <button type="submit" class="btn btn-primary" id="chat-send">Envoyer</button>
@@ -632,6 +743,11 @@
       <button class="btn hidden" id="qr-next">QR suivant →</button>
       <button class="btn btn-primary" id="qr-close">Fermer</button>
     </div>
+  </dialog>
+
+  <dialog id="fiche-dialog" aria-label="Fiche de l'article">
+    <div id="fiche-carte"></div>
+    <button class="btn" id="fiche-fermer">Fermer</button>
   </dialog>
 
   <dialog id="idle-dialog" aria-labelledby="idle-title">

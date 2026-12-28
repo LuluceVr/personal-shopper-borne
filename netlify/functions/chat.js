@@ -1,4 +1,5 @@
-import { env, json, supabase, embeddings, nettoyer, COLONNES_PRODUIT, ErreurPublique } from "../lib/commun.js";
+import { env, json, supabase, embeddings, nettoyer, ErreurPublique } from "../lib/commun.js";
+import { alterner, chercherRayon, produitsParSku, selectionner } from "../lib/catalogue.js";
 import { PROMPT_ROUTEUR, PROMPT_VENDEUR, RAYONS } from "../lib/prompts.js";
 import {
   ajouterSecurite, estPoppers, filtrerLubrifiants, lireNumeros, montantsDans, parleDePoppers, poppersInterdits,
@@ -8,9 +9,11 @@ import {
 const MODELE_ROUTEUR = "openai/gpt-4.1-mini"; /* modèle du classificateur dans le DSL */
 const MODELE_VENDEUR = "openai/gpt-4.1-mini";
 const TEMPERATURE = 0.35;
-const SEUIL_SIMILARITE = 0.25;
 const SEUIL_GUIDES = 0.3;
 const MAX_ARTICLES = 10;
+const MAX_SUGGESTIONS = 18;
+/* Échange sans recherche d'article : la bande de suggestions suit alors le thème de la conversation. */
+const THEMES_BANDE = { univers: "panier", conseil_couple: "couple", scenario: "scenario" };
 
 const texteCourt = { type: "string" };
 const texteOuNul = { type: ["string", "null"] };
@@ -82,52 +85,6 @@ function lireDemande(corps) {
     dejaProposes: listeSku(corps.seen, 200),
     voiceRequested: corps.voice === true       /* la voix est payante : uniquement à la demande */
   };
-}
-
-/* ================= CATALOGUE SUPABASE ================= */
-async function produitsParSku(skus) {
-  if (!skus.length) return new Map();
-  const liste = [...new Set(skus)].map((s) => `"${s.replace(/["\\]/g, "\\$&")}"`).join(",");
-  const { data } = await supabase(`products?select=${COLONNES_PRODUIT}&sku_base=in.(${encodeURIComponent(liste)})`);
-  return new Map(data.map((p) => [p.sku_base, p]));
-}
-
-async function chercherRayon({ marque }, embedding, prixMax) {
-  const vectorielle = supabase("rpc/match_products", {
-    method: "POST",
-    body: {
-      query_embedding: JSON.stringify(embedding),
-      match_threshold: SEUIL_SIMILARITE,
-      match_count: 14,
-      filter_categorie: null,
-      max_price: prixMax
-    }
-  });
-  /* Une marque nommée est aussi cherchée à la lettre : la similarité seule peut la manquer. */
-  const nom = marque?.replace(/[^\p{L}\p{N} '-]/gu, "").trim();
-  const parMarque = nom
-    ? supabase(`products?select=${COLONNES_PRODUIT}&stock=gt.0&marque=ilike.${encodeURIComponent(`*${nom}*`)}` +
-        `${prixMax ? `&prix_conseille_eur=lte.${prixMax}` : ""}&limit=40`)
-    : { data: [] };
-  const [proches, exacts] = await Promise.all([vectorielle, parMarque]);
-  const idsMarque = new Set(exacts.data.map((p) => p.sku_base));
-  /* Marque + besoin d'abord, puis le reste de la marque, puis les alternatives. */
-  return [
-    ...proches.data.filter((p) => idsMarque.has(p.sku_base)),
-    ...exacts.data.filter((p) => !proches.data.some((q) => q.sku_base === p.sku_base)),
-    ...proches.data.filter((p) => !idsMarque.has(p.sku_base))
-  ].filter((p) => p.stock > 0);
-}
-
-/* Comme le « mélangeur » du DSL : les nouveautés d'abord, dans un ordre qui varie. */
-function selectionner(produits, dejaProposes, max) {
-  const vus = new Set(dejaProposes);
-  const tri = [...produits.filter((p) => !vus.has(p.sku_base)), ...produits.filter((p) => vus.has(p.sku_base))].slice(0, max);
-  for (let i = tri.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [tri[i], tri[j]] = [tri[j], tri[i]];
-  }
-  return tri;
 }
 
 /* ================= GUIDES EXPERTS ================= */
@@ -288,12 +245,14 @@ async function repondre(demande) {
   const lignesPanier = panier.filter((l) => connus.has(l.sku_base)).map((l) => ({ ...connus.get(l.sku_base), quantite: l.quantite }));
   const parRayon = recherches.length <= 1 ? 9 : recherches.length <= 4 ? 6 : 4;
   const candidats = new Map();
+  const listesBande = [];
   resultats.forEach((produits, i) => {
     let liste = filtrerLubrifiants(produits, [...lignesPanier, ...ajouts], recherches.map((r) => r.rayon));
     /* Le rayon poppers ne contient que des poppers, et aucun autre rayon n'en propose. */
     const { rayon } = recherches[i];
     if (rayon === "poppers") liste = liste.filter(estPoppers);
     if (interdits || (rayon && rayon !== "poppers")) liste = liste.filter((p) => !estPoppers(p));
+    listesBande.push(liste);
     for (const p of selectionner(liste, dejaProposes, parRayon)) candidats.set(p.sku_base, p);
   });
 
@@ -355,9 +314,17 @@ async function repondre(demande) {
     reply = ajouterSecurite(reply, langue);
   }
 
+  /* Le reste des articles trouvés alimente la bande défilante : mêmes filtres de sécurité, aucun appel de plus. */
+  const suggestions = alterner(listesBande, {
+    max: MAX_SUGGESTIONS,
+    exclus: [...produits, ...ajouts, ...lignesPanier].map((p) => p.sku_base)
+  });
+
   return {
     reply,
     products: produits.map(produitPublic),
+    ...(suggestions.length && { suggestions: suggestions.map(produitPublic) }),
+    ...(THEMES_BANDE[intention] && { themeBande: THEMES_BANDE[intention] }),
     ...(ajouts.length && { cartAdd: ajouts.map((p) => ({ ...produitPublic(p), quantite: p.quantite })) }),
     ...(intention === "test" && { tab: "test" }),
     ...(intention === "panier" && { tab: "panier" }),

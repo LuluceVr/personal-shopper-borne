@@ -1,0 +1,117 @@
+/* Garde-fous déterministes : ils s'appliquent quoi que réponde l'IA. */
+import { estPoppers, parleDePoppers, nettoyer, AVERTISSEMENT_POPPERS } from "./commun.js";
+
+const CONTRE_INDICATIONS =
+  /viagra|sild[ée]nafil|cialis|tadalafil|levitra|vard[ée]nafil|avanafil|spedra|pilule bleue|trouble\w*.{0,12}[ée]rection|(probl[èe]me|maladie|insuffisance|traitement|op[ée]r[ée]|m[ée]dicament|malade|fragile).{0,20}(c(oe|œ)ur|cardia)|c(oe|œ)ur.{0,12}(fragile|malade)|cardiaque|infarctus|\bavc\b|angine de poitrine|hypotension|hypertension|(basse|faible|haute|probl[èe]me\w* de) tension|trinitrine|an[ée]mi|glaucome|enceinte|grossesse|g6pd|favisme|heart (condition|disease|problem)|blood pressure|pregnan|erectile|enfermedad del coraz|embaraz/i;
+
+export function poppersInterdits(messagesClient) {
+  return CONTRE_INDICATIONS.test(messagesClient.join("\n"));
+}
+
+const SECURITE = {
+  fr: `⚠️ ${AVERTISSEMENT_POPPERS}`,
+  en: "⚠️ Poppers: inhale only, never swallow, keep away from flames. Never combine with erectile dysfunction medication or heart treatment.",
+  es: "⚠️ Poppers: solo para inhalar, nunca ingerir, lejos de cualquier llama. Nunca combinar con medicamentos para la erección ni con tratamientos cardíacos."
+};
+const REFUS = {
+  fr: "Pour votre sécurité, je ne peux pas vous conseiller de poppers : ils sont **dangereux** avec les médicaments de l'érection, les traitements cardiaques, les problèmes de tension ou pendant une grossesse. Parlez-en à un médecin ou à un pharmacien. En revanche, je serais ravi de vous guider vers une bougie de massage ou un gel stimulant : cela vous tente ?",
+  en: "For your safety, I can't recommend poppers: they are **dangerous** with erectile dysfunction medication, heart treatment, blood pressure problems or during pregnancy. Please ask a doctor or pharmacist. I'd be happy to suggest a massage candle or a stimulating gel instead: would you like that?",
+  es: "Por su seguridad, no puedo recomendarle poppers: son **peligrosos** con medicamentos para la erección, tratamientos cardíacos, problemas de tensión o durante el embarazo. Consulte a un médico o farmacéutico. ¿Le apetece descubrir una vela de masaje o un gel estimulante?"
+};
+const RIEN = {
+  fr: "Je ne trouve pas d'article correspondant en rayon sur la borne pour le moment. Pouvez-vous me préciser votre envie autrement ? Nos vendeurs peuvent aussi vérifier en réserve pour vous.",
+  en: "I can't find a matching item on the kiosk right now. Could you describe what you're after in another way? Our staff can also check the stockroom for you.",
+  es: "No encuentro ningún artículo correspondiente en este momento. ¿Puede describirme lo que busca de otra manera? Nuestro personal también puede comprobar el almacén."
+};
+const SELECTION = {
+  fr: "Voici une sélection de nos rayons, à découvrir à droite. Laquelle de ces pistes vous attire le plus ?",
+  en: "Here is a selection from our shelves, shown on the right. Which one appeals to you most?",
+  es: "Aquí tiene una selección de nuestra tienda, a la derecha. ¿Cuál le atrae más?"
+};
+const LIMITE = {
+  fr: "Vous avez déjà dans votre panier tout le stock disponible en rayon pour :",
+  en: "Your basket already holds all the available stock for:",
+  es: "Su cesta ya contiene todas las existencias disponibles de:"
+};
+const AJOUT = { fr: "Ajouté à votre panier ✔", en: "Added to your basket ✔", es: "Añadido a su cesta ✔" };
+const choisir = (textes, langue) => textes[langue] || textes.en;
+export const texteSecurite = (langue) => choisir(SECURITE, langue);
+export const texteRefusPoppers = (langue) => choisir(REFUS, langue);
+export const texteRien = (langue) => choisir(RIEN, langue);
+export const texteAjout = (langue, lignes) => `**${choisir(AJOUT, langue)}**\n${lignes.join("\n")}`;
+export const texteLimite = (langue, noms) => `${choisir(LIMITE, langue)} ${noms.join(", ")}.`;
+export const texteSelection = (langue) => choisir(SELECTION, langue);
+
+/* « le 2 », « 1, 3 », « 1 - 3 » (deux numéros), « 1 à 3 » (plage). null si le message contient autre chose. */
+export function lireNumeros(message) {
+  const texte = message.toLowerCase().replace(/[.!?]+$/, "").trim();
+  if (!/^(?:(?:je prends|je veux|ajoute[zr]?|mets|mettez|ok|oui|svp|le|la|les|l'|et|puis|num[ée]ros?|n°|à|\d{1,2})|[\s,;&+\-/])+$/.test(texte)) return null;
+  if (!/\d/.test(texte)) return null;
+  const numeros = new Set();
+  const reste = texte.replace(/(\d{1,2})\s*à\s*(\d{1,2})/g, (_, a, b) => {
+    for (let n = Number(a); n <= Number(b); n++) numeros.add(n);
+    return " ";
+  });
+  for (const n of reste.match(/\d{1,2}/g) || []) numeros.add(Number(n));
+  return [...numeros].sort((a, b) => a - b);
+}
+
+const SEXTOY = /womanizer|satisfyer|stimulateur|vibromasseur|vibrant|gode|plug|masturbateur|rabbit|we-vibe|lelo|sextoy/i;
+const RAYONS_SEXTOY = ["toys_femmes", "godes_couples", "anal", "toys_hommes"];
+
+/* Un lubrifiant silicone, hybride ou de fisting n'est jamais proposé avec un sextoy. */
+export function filtrerLubrifiants(produits, panier, rayons) {
+  const avecSextoy = rayons.some((r) => RAYONS_SEXTOY.includes(r)) ||
+    panier.some((p) => SEXTOY.test(`${p.modele} ${p.marque}`) && !/lubrif|nettoy/i.test(p.modele));
+  if (!avecSextoy) return produits;
+  const demandeAnale = rayons.includes("anal") || panier.some((p) => /plug|anal/i.test(p.modele));
+  return produits.filter((p) => {
+    const texte = `${p.modele} ${p.description_courte}`.toLowerCase();
+    if (!/lubrif/.test(`${texte} ${p.categorie}`.toLowerCase())) return true;
+    if (/base silicone|de silicone|hybrid|fisting/.test(texte)) return false;
+    return demandeAnale || !/lubrifiant anal|gel anal/.test(texte);
+  });
+}
+
+/* Supprime liens, SKU et toute phrase citant un montant qui ne vient ni du catalogue ni du client. */
+export function verifierReponse(reponse, montantsAutorises) {
+  const autorises = new Set(montantsAutorises.map((m) => Math.round(m * 100)));
+  const montant = /(\d+(?:[.,]\d{1,2})?)\s*(?:€|euros?\b|eur\b)|€\s*(\d+(?:[.,]\d{1,2})?)/gi;
+  return String(reponse ?? "")
+    .replace(/!?\[([^\]]*)\]\(https?:[^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\s*\[SKU[^\]]*\]/gi, "")
+    .split("\n")
+    .map((ligne) => ligne.split(/(?<=[.!?…])\s+/).filter((phrase) =>
+      [...phrase.matchAll(montant)].every((m) =>
+        autorises.has(Math.round(Number((m[1] || m[2]).replace(",", ".")) * 100)))
+    ).join(" "))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export function montantsDans(texte) {
+  return (String(texte).match(/\d+(?:[.,]\d{1,2})?/g) || []).map((n) => Number(n.replace(",", ".")));
+}
+
+export function ajouterSecurite(reponse, langue) {
+  const texte = texteSecurite(langue);
+  return reponse.includes(texte) ? reponse : `${reponse}\n\n${texte}`;
+}
+
+export function produitPublic(p) {
+  return {
+    sku_base: p.sku_base,
+    marque: nettoyer(p.marque),
+    modele: nettoyer(p.modele),
+    prix_conseille_eur: Number(p.prix_conseille_eur) || 0,
+    description_courte: nettoyer(p.description_courte),
+    sens_associe: nettoyer(p.sens_associe),
+    url_image: /^https?:\/\//i.test(p.url_image || "") ? nettoyer(p.url_image) : null,
+    stock: p.stock,
+    ...(estPoppers(p) && { avertissement: AVERTISSEMENT_POPPERS })
+  };
+}
+
+export { estPoppers, parleDePoppers };

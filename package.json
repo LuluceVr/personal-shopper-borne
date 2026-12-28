@@ -1,0 +1,11 @@
+{
+  "name": "personal-shopper-borne",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "netlify dev",
+    "dev:offline": "netlify dev --offline-env",
+    "test": "node --test tests/*.test.js"
+  }
+}

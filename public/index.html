@@ -20,6 +20,10 @@
       --border-gold: rgba(245, 197, 66, 0.35);
       --line: rgba(255, 255, 255, 0.13);
       --alert: #ffb4a2;
+      /* Les photos du fournisseur ont un fond blanc : fondues en « multiply », il prend la couleur de cet écrin.
+         Il doit rester clair, sinon les articles sombres deviennent illisibles. */
+      --ecrin: radial-gradient(circle at 50% 42%, #f8e8cb 0%, #dfcae8 50%, #a98bd0 100%);
+      --ecrin-lisere: inset 0 0 0 1px rgba(245, 197, 66, 0.55);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -327,8 +331,8 @@
     .vignette { flex-shrink: 0; width: calc(var(--vignette) + 10px); padding: 0 5px; border: none; background: none; text-align: center; }
     .vignette:focus-visible { outline: none; }
     .vignette:focus-visible .vignette-photo { outline: 3px solid var(--gold-light); outline-offset: -3px; }
-    .vignette-photo { display: block; width: var(--vignette); height: var(--vignette); border-radius: 12px; background: #fff; overflow: hidden; }
-    .vignette-photo img { width: 100%; height: 100%; object-fit: contain; padding: 4px; pointer-events: none; }
+    .vignette-photo { display: block; width: var(--vignette); height: var(--vignette); border-radius: 12px; background: var(--ecrin); box-shadow: var(--ecrin-lisere); overflow: hidden; isolation: isolate; }
+    .vignette-photo img { width: 100%; height: 100%; object-fit: contain; padding: 4px; mix-blend-mode: multiply; pointer-events: none; }
     .vignette:active .vignette-photo { transform: scale(0.96); }
     .vignette-nom, .vignette-prix { display: none; }
     .vignette-attente { width: calc(var(--vignette) + 10px); padding: 0 5px; }
@@ -406,8 +410,8 @@
     }
     @keyframes cardIn { from { opacity: 0; transform: translateY(12px); } }
 
-    .product-photo { height: 210px; background: #fff; display: flex; align-items: center; justify-content: center; }
-    .product-photo img { width: 100%; height: 100%; object-fit: contain; padding: 8px; }
+    .product-photo { height: 210px; background: var(--ecrin); isolation: isolate; display: flex; align-items: center; justify-content: center; }
+    .product-photo img { width: 100%; height: 100%; object-fit: contain; padding: 8px; mix-blend-mode: multiply; }
     .product-photo.no-photo { background: linear-gradient(135deg, #2b1c4d, #1a1130); }
     .product-photo.no-photo span { padding: 12px; color: var(--gold-light); font-size: 1.15rem; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
 
@@ -532,7 +536,7 @@
     .ticket th { position: sticky; top: 0; background: #fffdf7; padding: 6px 6px 8px; text-align: left; font-size: 0.8rem; color: #5b5170; border-bottom: 2px solid #1d1530; }
     .ticket td { padding: 8px 6px; border-bottom: 1px dashed #c9c1d6; vertical-align: middle; overflow-wrap: break-word; }
     .lien-fiche { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; border: none; background: none; color: inherit; font: inherit; text-align: left; }
-    .lien-fiche img { flex-shrink: 0; width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #fff; border: 1px solid #ddd5e8; }
+    .lien-fiche img { flex-shrink: 0; width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #fff; border: 1px solid #ddd5e8; mix-blend-mode: multiply; }
     .lien-fiche > span { overflow-wrap: break-word; text-decoration: underline; text-decoration-color: #b9adcc; text-underline-offset: 3px; }
     .lien-fiche .sku { text-decoration: none; }
     .ticket .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

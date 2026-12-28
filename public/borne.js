@@ -75,12 +75,21 @@
     if (texte !== undefined) n.textContent = texte;
     return n;
   };
+  /* Petite icône dessinée dans index.html (<symbol id="ico-…">) */
+  const icone = (nom) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ico");
+    svg.setAttribute("aria-hidden", "true");
+    svg.append(document.createElementNS(svg.namespaceURI, "use"));
+    svg.firstChild.setAttribute("href", `#ico-${nom}`);
+    return svg;
+  };
   const enCentimes = (prix) => Math.round(Number(prix) * 100);
   const euros = (centimes) => (centimes / 100).toLocaleString(LOCALES[langue], { style: "currency", currency: "EUR" });
 
   let minuterieToast;
-  function toast(message) {
-    $("toast").textContent = message;
+  function toast(message, nomIcone) {
+    $("toast").replaceChildren(message, ...(nomIcone ? [icone(nomIcone)] : []));
     $("toast").classList.add("show");
     clearTimeout(minuterieToast);
     minuterieToast = setTimeout(() => $("toast").classList.remove("show"), 2400);
@@ -215,7 +224,7 @@
 
   function afficherBoutonVoix() {
     $("btn-voice").setAttribute("aria-checked", String(voixActive));
-    $("btn-voice").textContent = txt(voixActive ? "voixOui" : "voixNon");
+    $("btn-voice").replaceChildren(icone(voixActive ? "voix-oui" : "voix-non"), txt(voixActive ? "voixOui" : "voixNon"));
   }
   $("btn-voice").addEventListener("click", () => {
     voixActive = !voixActive;
@@ -229,12 +238,17 @@
   afficherBoutonVoix();
 
   /* Texte seul + gras : aucune balise venant de l'IA ou de la base n'est interprétée */
+  const ICONES_BULLE = { "⚠️": "attention", "✔": "coche" };
+  const avecIcones = (texte) => texte.split(/(⚠️|✔)/).map((bout) => ICONES_BULLE[bout] ? icone(ICONES_BULLE[bout]) : bout);
+
   function ecrireBulle(texte) {
     const bulle = $("speech-text");
-    bulle.replaceChildren(...texte.split(/(\*\*[^*]+\*\*)/).map((bout) =>
-      bout.startsWith("**") && bout.endsWith("**") && bout.length > 4
-        ? el("strong", "", bout.slice(2, -2))
-        : document.createTextNode(bout)));
+    bulle.replaceChildren(...texte.split(/(\*\*[^*]+\*\*)/).flatMap((bout) => {
+      if (!(bout.startsWith("**") && bout.endsWith("**") && bout.length > 4)) return avecIcones(bout);
+      const gras = el("strong");
+      gras.append(...avecIcones(bout.slice(2, -2)));
+      return [gras];
+    }));
     bulle.scrollTop = 0;
     $("speech-bubble").classList.toggle("bienvenue", texte === txt("accueil"));
     document.querySelector(".shopper-pane").classList.toggle("long-reply", texte.length > 300);
@@ -424,10 +438,15 @@
     const infos = el("div", "product-info");
     infos.append(el("div", "product-brand", p.marque), el("div", "product-model", p.modele));
     if (p.description_courte && p.description_courte !== p.modele) infos.append(el("p", "product-desc", p.description_courte));
-    if (p.avertissement) infos.append(el("p", "product-warning", `⚠️ ${txt("poppers")}`));
+    if (p.avertissement) {
+      const alerte = el("p", "product-warning");
+      alerte.append(icone("attention"), txt("poppers"));
+      infos.append(alerte);
+    }
     const prix = el("div", "product-price", `${euros(enCentimes(p.prix_conseille_eur))} `);
     prix.append(el("small", "", txt("ttc")));
-    const bouton = el("button", "btn btn-primary", txt("ajouter"));
+    const bouton = el("button", "btn btn-primary");
+    bouton.append(icone("plus"), txt("ajouter"));
     bouton.addEventListener("click", () => ajouterAuPanier(p) && rebond());
     infos.append(prix, bouton);
     carte.append(photo, el("span", "product-num", String(i + 1)), infos);
@@ -617,12 +636,12 @@
     poserPhoto($("fiche-photo"), p);
     $("fiche-marque").textContent = p.marque;
     $("fiche-nom").textContent = nomCourt(p);
-    $("fiche-alerte").textContent = p.avertissement ? `⚠️ ${txt("poppers")}` : "";
+    $("fiche-alerte").replaceChildren(...(p.avertissement ? [icone("attention"), txt("poppers")] : []));
     $("fiche-alerte").classList.toggle("hidden", !p.avertissement);
     $("fiche-prix").replaceChildren(`${euros(enCentimes(p.prix_conseille_eur))} `, el("small", "", txt("ttc")));
     const complet = (etat.panier.get(p.sku_base)?.quantite || 0) >= p.stock;
     $("fiche-ajouter").disabled = complet;
-    $("fiche-ajouter").textContent = txt(complet ? "dejaAuPanier" : "ajouter");
+    $("fiche-ajouter").replaceChildren(icone(complet ? "coche" : "plus"), txt(complet ? "dejaAuPanier" : "ajouter"));
     raconterFiche(p);
     if (!$("fiche-dialog").open) $("fiche-dialog").showModal();
     $("fiche-texte").scrollTop = 0;
@@ -715,7 +734,7 @@
     nomsPanier.set(p.sku_base, p.modele);
     afficherPanier();
     signalerPanier();
-    toast(txt("ajoute"));
+    toast(txt("ajoute"), "coche");
     return true;
   }
 
@@ -741,14 +760,15 @@
       const { produit: p } = l;
       const tr = el("tr");
       const qte = el("div", "qty");
-      const bouton = (texte, label, action) => {
-        const b = el("button", "icon-btn", texte);
+      const bouton = (nomIcone, label, action) => {
+        const b = el("button", "icon-btn");
+        b.append(icone(nomIcone));
         b.setAttribute("aria-label", `${label} : ${p.modele}`);
         b.addEventListener("click", () => { action(); afficherPanier(); signalerPanier(); });
         return b;
       };
-      const moins = bouton("−", txt("moins"), () => l.quantite--);
-      const plus = bouton("+", txt("plus"), () => l.quantite++);
+      const moins = bouton("moins", txt("moins"), () => l.quantite--);
+      const plus = bouton("plus", txt("plus"), () => l.quantite++);
       moins.disabled = l.quantite <= 1;
       plus.disabled = l.quantite >= p.stock;
       qte.append(moins, el("b", "", String(l.quantite)), plus);
@@ -774,12 +794,12 @@
       tr.append(
         cellule(qte), el("td", "", p.marque), modele,
         el("td", "num", euros(enCentimes(p.prix_conseille_eur) * l.quantite)),
-        cellule(bouton("✕", txt("supprimer"), () => etat.panier.delete(p.sku_base)), "num")
+        cellule(bouton("croix", txt("supprimer"), () => etat.panier.delete(p.sku_base)), "num")
       );
       return tr;
     }));
     const avertissement = lignes.some((l) => l.produit.avertissement);
-    $("cart-warning").textContent = avertissement ? `⚠️ ${txt("poppers")}` : "";
+    $("cart-warning").replaceChildren(...(avertissement ? [icone("attention"), txt("poppers")] : []));
     $("cart-warning").classList.toggle("hidden", !avertissement);
     $("cart-total").textContent = euros(totalPanier());
     dessinerQr($("cart-qr"), texteBon(), "M");
@@ -1015,7 +1035,8 @@
 
     $("basket-list").replaceChildren(...(nombre ? etat.idees.map((idee, i) => {
       const li = el("li");
-      const retirer = el("button", "icon-btn", "✕");
+      const retirer = el("button", "icon-btn");
+      retirer.append(icone("croix"));
       retirer.setAttribute("aria-label", txt("retirerIdee", { n: i + 1 }));
       retirer.addEventListener("click", () => basculerIdee(idee));
       li.append(el("p", "", `${i + 1}. ${idee.texte}`), retirer);
@@ -1034,8 +1055,13 @@
       const gardee = etat.idees.some((x) => x.id === idee.id);
       const carte = el("div", `idea${gardee ? " kept" : ""}`);
       const p = el("p", "", idee.texte);
-      if (idee.avertissement) p.append(el("small", "", `⚠️ ${txt("poppers")}`));
-      const b = el("button", gardee ? "btn" : "btn btn-primary", txt(gardee ? "retirer" : "garder"));
+      if (idee.avertissement) {
+        const alerte = el("small");
+        alerte.append(icone("attention"), txt("poppers"));
+        p.append(alerte);
+      }
+      const b = el("button", gardee ? "btn" : "btn btn-primary");
+      b.append(icone(gardee ? "croix" : "plus"), txt(gardee ? "retirer" : "garder"));
       b.addEventListener("click", () => basculerIdee(idee));
       carte.append(p, b);
       return carte;

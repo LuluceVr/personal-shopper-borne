@@ -45,6 +45,18 @@ export const texteAjout = (langue, lignes) => `**${choisir(AJOUT, langue)}**\n${
 export const texteLimite = (langue, noms) => `${choisir(LIMITE, langue)} ${noms.join(", ")}.`;
 export const texteSelection = (langue) => choisir(SELECTION, langue);
 
+const COMPOSITION = {
+  fr: "Votre panier est prêt : {n} articles pour **{total}**, sur un budget de {budget}. La pièce maîtresse est signée {marque} ; le reste a été choisi pour l'accompagner. Un article ne vous dit rien ? Touchez « Remplacer », je recalcule le total.",
+  en: "Your basket is ready: {n} items for **{total}**, on a budget of {budget}. The centrepiece is by {marque}, and the rest was chosen to go with it. Not sure about one? Touch “Replace” and I'll rework the total.",
+  es: "Su cesta está lista: {n} artículos por **{total}**, con un presupuesto de {budget}. La pieza central es de {marque} y el resto se ha elegido para acompañarla. ¿Alguno no le convence? Toque «Cambiar» y recalculo el total."
+};
+export function texteComposition(langue, { articles, total, budget }) {
+  const prix = (n) => n.toLocaleString({ en: "en-GB", es: "es-ES" }[langue] || "fr-FR", { style: "currency", currency: "EUR" });
+  const phare = articles.find((p) => p.role === "phare") || articles[0];
+  const valeurs = { n: articles.length, total: prix(total), budget: prix(budget), marque: `**${nettoyer(phare.marque)}**` };
+  return choisir(COMPOSITION, langue).replace(/\{(\w+)\}/g, (_, cle) => valeurs[cle]);
+}
+
 /* « le 2 », « 1, 3 », « 1 - 3 » (deux numéros), « 1 à 3 » (plage). null si le message contient autre chose. */
 export function lireNumeros(message) {
   const texte = message.toLowerCase().replace(/[.!?]+$/, "").trim();
@@ -120,6 +132,12 @@ export function produitPublic(p) {
     stock: p.stock,
     ...(estPoppers(p) && { avertissement: AVERTISSEMENT_POPPERS })
   };
+}
+
+/* « SATISFYER - PRO 2 VIBRATION » → « Pro 2 vibration » : la marque est affichée à part. */
+export function nomLisible(p) {
+  const nom = nettoyer(p.modele).replace(/^.*?\s-\s*/, "").replace(/^(\d{5,}|CR\s?\d+)\s+/i, "").toLowerCase();
+  return nom.charAt(0).toUpperCase() + nom.slice(1);
 }
 
 export { estPoppers, parleDePoppers };

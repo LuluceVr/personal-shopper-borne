@@ -61,7 +61,7 @@ export async function chercherMots(texte) {
 /* Une même référence existe en plusieurs tailles et couleurs : la bande n'en montre qu'une. */
 const TAILLE = /^(\d.*|x{0,4}[sml]|cm|ml|gr?|taille|unique)$/;
 const COULEUR = /^(noire?|blanc|blanche|rouge|rose|bleue?|violet|violette|lilas|mauve|turquoise|indigo|grise?|verte?|or|argent|fuchsia|bordeaux|aubergine|corail|menthe|fonc[ée]e?|claire?)$/;
-const cleVariante = (p) => {
+export const cleVariante = (p) => {
   const marque = nettoyer(p.marque).toLowerCase();
   const mots = nettoyer(p.modele).toLowerCase().replace(/^.*?\s-\s*/, "").split(/[\s/]+/)
     .filter((m) => !TAILLE.test(m) && !COULEUR.test(m)).slice(0, 4);

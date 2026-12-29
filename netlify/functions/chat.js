@@ -1,10 +1,12 @@
 import { env, json, supabase, embeddings, nettoyer, ErreurPublique } from "../lib/commun.js";
 import { alterner, chercherRayon, produitsParSku, selectionner } from "../lib/catalogue.js";
+import { AMBIANCES, BUDGET_MAX, BUDGET_MIN, composerPanier, PROFILS } from "../lib/composition.js";
 import { interrogerIA, objet } from "../lib/ia.js";
+import { signer } from "../lib/lettre.js";
 import { PROMPT_ROUTEUR, PROMPT_VENDEUR, RAYONS } from "../lib/prompts.js";
 import {
-  ajouterSecurite, estPoppers, filtrerLubrifiants, lireNumeros, montantsDans, parleDePoppers, poppersInterdits,
-  produitPublic, texteAjout, texteLimite, texteRefusPoppers, texteRien, texteSelection, verifierReponse
+  ajouterSecurite, estPoppers, filtrerLubrifiants, lireLangue, lireNumeros, montantsDans, parleDePoppers, poppersInterdits,
+  produitPublic, texteAjout, texteComposition, texteLimite, texteRefusPoppers, texteRien, texteSelection, verifierReponse
 } from "../lib/regles.js";
 
 const MODELE_ROUTEUR = "openai/gpt-4.1-mini"; /* modèle du classificateur dans le DSL */
@@ -32,6 +34,9 @@ const SCHEMA_ROUTEUR = objet({
   articles_choisis: { type: "array", items: { type: "integer" } },
   quantite: { type: "integer" },
   prix_max: { type: ["number", "null"] },
+  budget_panier: { type: ["number", "null"] },
+  profil: { type: ["string", "null"], enum: [...PROFILS, null] },
+  ambiance: { type: ["string", "null"], enum: [...AMBIANCES, null] },
   requete_guide: texteOuNul,
   langue: texteCourt
 });
@@ -60,7 +65,24 @@ function lireEvenement(liste) {
   return changements.length ? changements : null;
 }
 
+/* Parcours « Composer un panier » : trois réponses touchées à l'écran, aucun message à interpréter. */
+const ROLES = ["phare", "sensoriel", "soin", "finale"];
+function lireComposition(c) {
+  if (!c || !PROFILS.includes(c.profil) || !AMBIANCES.includes(c.ambiance) || !Number.isFinite(c.budget)) return null;
+  return {
+    profil: c.profil,
+    ambiance: c.ambiance,
+    budget: Math.min(BUDGET_MAX, Math.max(BUDGET_MIN, Math.round(c.budget))),
+    garder: (Array.isArray(c.garder) ? c.garder : [])
+      .filter((g) => typeof g?.sku_base === "string" && g.sku_base.length <= 80 && ROLES.includes(g.role)).slice(0, 3),
+    exclus: listeSku(c.exclus, 200)
+  };
+}
+
 function lireDemande(corps) {
+  const composition = lireComposition(corps?.composer);
+  if (corps?.composer && !composition) throw new ErreurPublique("Profil, ambiance et budget attendus.");
+  if (composition) return { composition, langueEcran: lireLangue(corps.langue), voiceRequested: corps.voice === true };
   const message = typeof corps?.message === "string" ? corps.message.trim().slice(0, 2000) : "";
   const evenement = lireEvenement(corps?.event);
   if (!message && !evenement) throw new ErreurPublique("Message vide.");
@@ -162,6 +184,21 @@ function decrireEvenement(evenement, connus) {
   return lignes.length ? `<evenement_borne>${lignes.join("\n")}</evenement_borne>` : null;
 }
 
+/* Le serveur choisit et additionne ; le texte vient d'un modèle fixe. Réponse immédiate, total toujours exact. */
+async function repondreComposition({ composition, langueEcran }) {
+  const panier = await composerPanier(composition);
+  if (!panier) return { reply: texteRien(langueEcran), products: [], composition: null };
+  return {
+    reply: texteComposition(langueEcran, { ...panier, budget: composition.budget }),
+    langue: langueEcran,
+    products: [],
+    composition: {
+      budget: composition.budget, total: panier.total, part: panier.part,
+      articles: panier.articles.map((p) => ({ ...produitPublic(p), role: p.role }))
+    }
+  };
+}
+
 async function router(demande, connus) {
   const { message, history, panier, affiches, langueEcran } = demande;
   const contexte = {
@@ -185,6 +222,7 @@ async function router(demande, connus) {
     const vus = new Set();
     plan.recherches = plan.recherches.filter((r) => r.requete.trim() && !vus.has(r.rayon) && vus.add(r.rayon));
     plan.prix_max = plan.prix_max > 0 ? plan.prix_max : null;
+    plan.budget_panier = plan.budget_panier >= BUDGET_MIN ? Math.min(BUDGET_MAX, plan.budget_panier) : null;
     plan.langue = plan.langue.toLowerCase().slice(0, 2);
     return plan;
   } catch (err) {
@@ -192,12 +230,13 @@ async function router(demande, connus) {
     console.error("Routeur indisponible, recherche directe :", err);
     return {
       intention: "produit", recherches: [{ rayon: null, requete: message, marque: null }], articles_choisis: [], quantite: 1,
-      prix_max: null, requete_guide: message, langue: langueEcran
+      prix_max: null, budget_panier: null, profil: null, ambiance: null, requete_guide: message, langue: langueEcran
     };
   }
 }
 
 async function repondre(demande) {
+  if (demande.composition) return repondreComposition(demande);
   const { evenement, history, panier, affiches, dejaProposes } = demande;
   const messagesClient = [...history.filter((m) => m.role === "user").map((m) => m.content), demande.message];
   const interdits = poppersInterdits(messagesClient);
@@ -225,6 +264,17 @@ async function repondre(demande) {
   const sujetPoppers = parleDePoppers(message) || intention === "poppers_general" ||
     plan.recherches.some((r) => r.rayon === "poppers");
 
+  /* « Composez-moi un panier à 200 € » : le serveur compose au plus près du plafond, l'IA ne fait que présenter. */
+  const compose = plan.budget_panier && !evenement && !sujetPoppers && ["produit", "univers"].includes(intention)
+    ? await composerPanier({
+      profil: plan.profil || "neutre", ambiance: plan.ambiance || "sensuel", budget: plan.budget_panier, exclus: dejaProposes
+    }).catch((err) => {
+      console.error("Composition indisponible, recherche habituelle :", err);
+      return null;
+    })
+    : null;
+  if (compose) intention = "produit";
+
   /* Garde-fou 1 : contre-indication connue → aucun conseil poppers, sans passer par l'IA. */
   if (interdits && sujetPoppers) {
     return { reply: texteRefusPoppers(langue), products: [], poppersInterdits: true };
@@ -248,7 +298,7 @@ async function repondre(demande) {
 
   /* Protocole poppers, temps 1 : une question générale n'affiche aucun flacon. */
   const sansArticle = ["univers", "conseil_couple", "poppers_general", "scenario", "test", "panier", "salutation"];
-  const recherches = sansArticle.includes(intention) ? [] : plan.recherches.slice(0, MAX_ARTICLES);
+  const recherches = compose || sansArticle.includes(intention) ? [] : plan.recherches.slice(0, MAX_ARTICLES);
 
   const requetes = [...recherches.map((r) => r.requete), ...(plan.requete_guide ? [plan.requete_guide] : [])];
   const vecteurs = await embeddings(requetes);
@@ -262,7 +312,7 @@ async function repondre(demande) {
 
   const lignesPanier = panier.filter((l) => connus.has(l.sku_base)).map((l) => ({ ...connus.get(l.sku_base), quantite: l.quantite }));
   const parRayon = recherches.length <= 1 ? 9 : recherches.length <= 4 ? 6 : 4;
-  const candidats = new Map();
+  const candidats = new Map((compose?.articles || []).map((p) => [p.sku_base, p]));
   const listesBande = [];
   resultats.forEach((produits, i) => {
     let liste = filtrerLubrifiants(produits, [...lignesPanier, ...ajouts], recherches.map((r) => r.rayon));
@@ -281,7 +331,9 @@ async function repondre(demande) {
   const contexte = [
     `<intention>${intention}</intention>`,
     `<langue>${langue}</langue>`,
-    `<quota>${evenement ? "2 à 4 articles complémentaires" : quotaPour(recherches.length)}</quota>`,
+    `<quota>${evenement ? "2 à 4 articles complémentaires"
+      : compose ? `ce panier est déjà composé pour ${compose.total} € : présente exactement les ${candidats.size} articles de <fiches>, tous dans "skus"`
+      : quotaPour(recherches.length)}</quota>`,
     `<panier>${JSON.stringify(lignesPanier.map((p) => ({ quantite: p.quantite, ...ficheIA(p) })))}</panier>`,
     `<derniere_liste>${JSON.stringify((ajouts.length ? [] : listeAffichee).map((p, i) => p && { numero: i + 1, sku_base: p.sku_base, article: nomCourt(p) }).filter(Boolean))}</derniere_liste>`,
     `<ajout_confirme>${JSON.stringify(ajouts.map((p) => ({ quantite: p.quantite, ...ficheIA(p) })))}</ajout_confirme>`,
@@ -313,13 +365,14 @@ async function repondre(demande) {
   }
 
   /* Garde-fou 3 : seuls des articles réellement lus dans la base, et en stock, sortent d'ici. */
-  const produits = [...new Set(ia.skus)].map((s) => candidats.get(s)).filter(Boolean).slice(0, MAX_ARTICLES);
+  const produits = compose ? compose.articles : [...new Set(ia.skus)].map((s) => candidats.get(s)).filter(Boolean).slice(0, MAX_ARTICLES);
 
   /* Garde-fou 4 : les montants cités doivent exister. */
   let reply = verifierReponse(ia.reply, [
     ...[...produits, ...lignesPanier, ...ajouts].map((p) => Number(p.prix_conseille_eur)),
     produits.reduce((s, p) => s + Number(p.prix_conseille_eur), 0),
     totalPanier,
+    ...(compose ? [compose.total] : []),
     ...messagesClient.flatMap(montantsDans)
   ]);
   /* La confirmation d'ajout vient du serveur : elle nomme exactement ce qui entre dans le panier. */
@@ -352,7 +405,7 @@ async function repondre(demande) {
     ...(ajouts.length && { cartAdd: ajouts.map((p) => ({ ...produitPublic(p), quantite: p.quantite })) }),
     ...(intention === "test" && { tab: "test" }),
     ...(intention === "panier" && { tab: "panier" }),
-    ...(intention === "scenario" && lignesPanier.length && { scenario: true })
+    ...(intention === "scenario" && lignesPanier.length && { scenario: true, signature: signer(reply) })
   };
 }
 

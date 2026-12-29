@@ -89,6 +89,9 @@ export function nettoyer(valeur) {
     if (suivant === texte) break;
     texte = suivant;
   }
+  /* Accents UTF-8 relus en latin-1 par le fournisseur : « PARFUMÃ\u0089E » → « PARFUMÉE ». */
+  texte = texte.replace(/Ã([\u0080-\u00bf])/g, (_, c) => String.fromCharCode(c.charCodeAt(0) + 0x40));
+  texte = texte.replace(/\u008c/g, "Œ").replace(/\u009c/g, "œ");
   return texte.replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ").trim();
 }
 

@@ -1,0 +1,82 @@
+/* Lettre emportée par QR code : parchemin, écriture manuscrite et pièce frappée au profil du vendeur. */
+@font-face { font-family: "Kalam"; src: url("fonts/kalam.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Petit Formal Script"; src: url("fonts/petit-formal-script.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Lora"; src: url("fonts/lora.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: #150d30; }
+body {
+  min-height: 100dvh;
+  padding: max(18px, env(safe-area-inset-top)) 14px 34px;
+  background: url("images/astrolabe.svg") center 60px / 820px no-repeat, radial-gradient(ellipse at 50% 20%, #2c1a55, #1b1140 50%, #0f0924) fixed;
+  color: #38214d;
+  font: 1rem/1.6 "Lora", Georgia, serif;
+}
+.feuille {
+  position: relative;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 62px 34px 30px;
+  background:
+    radial-gradient(ellipse at 12% 6%, rgba(158, 106, 32, 0.2), transparent 38%),
+    radial-gradient(ellipse at 92% 96%, rgba(158, 106, 32, 0.24), transparent 42%),
+    linear-gradient(168deg, #fbf3dd, #f6e8c6 55%, #eedbb0);
+  border-radius: 3px;
+  box-shadow: 0 22px 60px rgba(4, 1, 16, 0.62), inset 0 0 44px rgba(150, 98, 26, 0.2);
+}
+.cadre { position: absolute; inset: 9px; pointer-events: none; }
+.coin { position: absolute; width: 74px; fill: none; stroke: #b0802f; stroke-width: 1.500; }
+.coin .plein { fill: #b0802f; stroke: none; }
+.coin:nth-child(1) { left: 0; top: 0; }
+.coin:nth-child(2) { right: 0; top: 0; transform: scaleX(-1); }
+.coin:nth-child(3) { left: 0; bottom: 0; transform: scaleY(-1); }
+.coin:nth-child(4) { right: 0; bottom: 0; transform: scale(-1); }
+h1 { font: 400 1.72rem/1.4 "Petit Formal Script", cursive; text-align: center; text-wrap: balance; color: #6b3f0c; }
+.manuscrit { margin-top: 24px; font: 1.24rem/1.72 "Kalam", cursive; color: #35205c; overflow-wrap: break-word; }
+.manuscrit p + p { margin-top: 0.9em; }
+.manuscrit > p:first-child::first-letter { float: left; padding: 0.06em 0.12em 0 0; font: 3.2em/0.9 "Petit Formal Script", cursive; color: #a2701f; }
+.idees { list-style: none; counter-reset: idee; }
+.idees li { counter-increment: idee; display: grid; grid-template-columns: 38px 1fr; gap: 10px; }
+.idees li + li { margin-top: 18px; }
+.idees li::before { content: counter(idee); display: grid; place-items: center; width: 36px; height: 36px; border: 1.500px solid #b0802f; border-radius: 50%; font: 1.05rem "Petit Formal Script", cursive; color: #8a5a14; }
+.precautions { margin-top: 24px; padding: 12px 14px; border-left: 3px solid #a03a1c; background: rgba(160, 58, 28, 0.08); font-size: 0.88rem; line-height: 1.5; color: #7c2a12; }
+.paraphe { margin-top: 28px; text-align: right; font: 1.15rem/1.4 "Petit Formal Script", cursive; color: #6b3f0c; }
+.folio { margin-top: 26px; text-align: center; font-size: 0.8rem; color: #7d5f33; }
+
+.objets { list-style: none; margin-top: 26px; }
+.objets li { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 16px; padding: 12px 0; }
+.objets li + li { border-top: 1px dashed rgba(150, 102, 36, 0.45); }
+.medaillon { display: grid; place-items: center; width: 84px; height: 84px; padding: 9px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #fbf3dd, 0 0 0 5px #c4933a, 0 0 0 6px #7c5316; overflow: hidden; }
+.medaillon img { width: 100%; height: 100%; object-fit: contain; }
+.medaillon b { font: 2rem "Petit Formal Script", cursive; color: #a2701f; }
+.objets strong { display: block; font: 1.16rem/1.35 "Kalam", cursive; color: #35205c; overflow-wrap: anywhere; }
+.objets small { font-size: 0.8rem; color: #7d5a22; }
+.vide { margin-top: 24px; font: 1.2rem/1.6 "Kalam", cursive; }
+.mot { margin-top: 26px; padding-top: 22px; border-top: 1px solid rgba(150, 102, 36, 0.5); }
+.mot blockquote { font: 1.24rem/1.65 "Kalam", cursive; color: #35205c; }
+.sceau { display: block; width: 214px; margin: 14px 4px 0 auto; transform: rotate(-9deg); filter: drop-shadow(0 7px 9px rgba(70, 40, 6, 0.45)); animation: frapper 0.55s 0.35s cubic-bezier(0.3, 1.5, 0.6, 1) backwards; }
+@keyframes frapper { from { opacity: 0; transform: rotate(6deg) scale(1.7); } }
+.sceau .filet { fill: none; stroke: #7c5316; stroke-width: 1.300; }
+.legende { font: 600 16.500px "Lora", serif; letter-spacing: 2.200px; text-anchor: middle; fill: #5b390b; }
+.legende.petite { font-size: 12px; letter-spacing: 1.800px; }
+
+nav { max-width: 620px; margin: 22px auto 0; text-align: center; }
+.tourner { display: inline-flex; align-items: center; gap: 10px; min-height: 50px; padding: 10px 26px; border-radius: 999px; background: linear-gradient(135deg, #ffe9ae, #d3a044); color: #2b1804; font-weight: 600; text-decoration: none; }
+.tourner svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 3.600; stroke-linecap: round; stroke-linejoin: round; }
+footer { max-width: 620px; margin: 26px auto 0; text-align: center; font-size: 0.88rem; color: #cbbfe2; }
+summary { display: inline-block; padding: 12px; color: #f0dba6; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+footer button { min-height: 46px; padding: 10px 22px; border: 1px solid #ffb4a2; border-radius: 999px; background: none; color: #ffcabd; font: inherit; }
+.absente .manuscrit { text-align: center; }
+.absente .manuscrit > p::first-letter { all: unset; }
+.absente .sceau { margin: 24px auto 0; }
+:focus-visible { outline: 3px solid #ffe082; outline-offset: 3px; }
+
+@media (max-width: 420px) {
+  .feuille { padding: 54px 24px 26px; }
+  .coin { width: 58px; }
+  h1 { font-size: 1.44rem; }
+  .manuscrit, .mot blockquote { font-size: 1.16rem; }
+}
+@media (prefers-reduced-motion: reduce) { .sceau { animation: none; } }
+@media print { body { background: none; padding: 0; } nav, footer { display: none; } .feuille { box-shadow: none; } }

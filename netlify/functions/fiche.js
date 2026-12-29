@@ -70,7 +70,8 @@ export default async (req) => {
     const p = (await produitsParSku([sku])).get(sku);
     if (!p) throw new ErreurPublique("Article introuvable.", 404);
     /* Poppers : aucune mise en scène, seulement les faits. La borne affiche les précautions. */
-    if (estPoppers(p)) return json(ficheBrute(p));
+    /* Article touché dans le catalogue : la navigation libre n'appelle jamais l'IA. */
+    if (estPoppers(p) || corps.sansIA === true) return json(ficheBrute(p));
     try {
       return json(await rediger(p, lireLangue(corps.langue)));
     } catch (err) {

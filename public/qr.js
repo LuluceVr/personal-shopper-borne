@@ -3,20 +3,29 @@
 ((racine) => {
   "use strict";
 
-  const COTE = 320, FINESSE = 2; /* 320 px à l'écran, dessinés en 640 pour rester nets */
-  const MARGE = 4;
-  const OCTETS_PAR_PAGE = 330; /* au-delà, un module fait moins de 3 px à l'écran */
+  const FINESSE = 2; /* 320 px à l'écran, dessinés en 640 pour rester nets */
+  const OCTETS_PAR_PAGE = 330; /* bon de caisse : lu vite, un module fait au moins 3 px à l'écran */
   qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
   const octets = (texte) => new TextEncoder().encode(texte).length;
 
-  const portrait = Object.assign(new Image(), { src: "images/portrait-qr.jpg" });
-  const portraitPret = portrait.decode().catch(() => null);
+  /* Médaillons du centre : le vendeur pour les clients, l'emblème A²i pour la signature des concepteurs. */
+  const charger = (src) => { const image = Object.assign(new Image(), { src }); return image.decode().then(() => image, () => null); };
+  const PORTRAIT = "images/portrait-qr.jpg";
+  let sourcePortrait = PORTRAIT;
+  const medaillons = { portrait: charger(PORTRAIT), a2i: null };
+  /* Conseiller personnalisé dans l'administration : son image remplace le portrait d'origine. */
+  function choisirPortrait(src) {
+    if ((src || PORTRAIT) === sourcePortrait) return;
+    sourcePortrait = src || PORTRAIT;
+    medaillons.portrait = charger(sourcePortrait).then((image) => image || charger(PORTRAIT));
+  }
 
-  function dessiner(canvas, texte) {
-    const qr = qrcode(0, "H");
-    qr.addData(texte, "Byte");
+  function dessiner(canvas, texte, { centre: sujet = "portrait", cote = 320, marge = 4, niveau = "H" } = {}) {
+    const qr = qrcode(0, niveau);
+    /* Tout en majuscules, une adresse tient dans un dessin bien moins dense. */
+    qr.addData(texte, /^[0-9A-Z $%*+\-./:]+$/.test(texte) ? "Alphanumeric" : "Byte");
     qr.make();
-    const n = qr.getModuleCount(), total = COTE * FINESSE, pas = total / (n + MARGE * 2);
+    const n = qr.getModuleCount(), total = cote * FINESSE, pas = total / (n + marge * 2);
     canvas.width = canvas.height = total;
     const ctx = canvas.getContext("2d", { willReadFrequently: true }); /* dessiné par le processeur : la mémoire graphique reste libre */
     ctx.fillStyle = "#fffaf0";
@@ -25,7 +34,7 @@
     bronze.addColorStop(0, "#7d520c");
     bronze.addColorStop(0.5, "#573605");
     bronze.addColorStop(1, "#7d520c");
-    const bord = (i) => Math.round((i + MARGE) * pas); /* arrondi : aucun filet clair entre deux modules */
+    const bord = (i) => Math.round((i + marge) * pas); /* arrondi : aucun filet clair entre deux modules */
     const coin = (x, y) => (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
@@ -34,21 +43,26 @@
         ctx.fillRect(bord(x), bord(y), bord(x + 1) - bord(x), bord(y + 1) - bord(y));
       }
     }
-    const centre = total / 2, rayon = 32 * FINESSE;
+    const centre = total / 2, rayon = (cote / 10) * FINESSE;
     const disque = (r, couleur) => { ctx.beginPath(); ctx.arc(centre, centre, r, 0, Math.PI * 2); ctx.fillStyle = couleur; ctx.fill(); };
     const metal = ctx.createLinearGradient(centre - rayon, centre - rayon, centre + rayon, centre + rayon);
     [[0, "#fff0bd"], [0.45, "#cf9d3f"], [1, "#8a5f1f"]].forEach(([p, c]) => metal.addColorStop(p, c));
     disque(rayon, "#fff");
-    disque(rayon - 1.7 * FINESSE, metal);
-    disque(rayon - 4.3 * FINESSE, "#fff");
-    portraitPret.then(() => {
-      if (!portrait.naturalWidth || canvas.dataset.texte !== texte) return;
+    if (sujet === "portrait") {
+      disque(rayon - 1.7 * FINESSE, metal);
+      disque(rayon - 4.3 * FINESSE, "#fff");
+    }
+    const trait = cote / 320; /* cerclage proportionné */
+    (medaillons[sujet] ||= charger("images/a2i.svg")).then((image) => {
+      if (!image?.naturalWidth || canvas.dataset.texte !== texte) return;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(centre, centre, rayon - 5.3 * FINESSE, 0, Math.PI * 2);
+      const interieur = rayon - (sujet === "portrait" ? 5.3 : 2) * FINESSE * trait;
+      ctx.arc(centre, centre, interieur, 0, Math.PI * 2);
       ctx.clip();
-      const cote = (rayon - 5.3 * FINESSE) * 2;
-      ctx.drawImage(portrait, centre - cote / 2, centre - cote / 2, cote, cote);
+      /* Une image en hauteur ou en largeur est recadrée, jamais déformée ; on garde le haut, où se trouve le visage. */
+      const { naturalWidth: l, naturalHeight: h } = image, carre = Math.min(l, h);
+      ctx.drawImage(image, (l - carre) / 2, 0, carre, carre, centre - interieur, centre - interieur, interieur * 2, interieur * 2);
       ctx.restore();
     });
     canvas.dataset.texte = texte;
@@ -68,5 +82,9 @@
       [titre, ...(pages.length > 1 ? [`Page ${i + 1}/${pages.length}`] : []), p.trim(), ...(pied ? [pied] : [])].join("\n"));
   }
 
-  racine.QR = { dessiner, paginer };
+  /* Signature des concepteurs : 66 px suffisent à 29 modules de 2 px. « /A2I » mène à la même page (netlify.toml). */
+  const ADRESSE_A2I = `${location.origin}/a2i`.toUpperCase();
+  const signer = (canvas) => dessiner(canvas, ADRESSE_A2I, { centre: "a2i", cote: 66, marge: 2, niveau: "Q" });
+
+  racine.QR = { dessiner, signer, ADRESSE_A2I, paginer, choisirPortrait, OCTETS_TEXTE: 600 };
 })(globalThis);

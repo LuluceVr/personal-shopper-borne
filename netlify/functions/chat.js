@@ -1,16 +1,19 @@
-import { env, json, supabase, embeddings, nettoyer, ErreurPublique } from "../lib/commun.js";
+import { json, supabase, embeddings, nettoyer, ErreurPublique } from "../lib/commun.js";
 import { alterner, chercherRayon, produitsParSku, selectionner } from "../lib/catalogue.js";
 import { AMBIANCES, BUDGET_MAX, BUDGET_MIN, composerPanier, PROFILS } from "../lib/composition.js";
 import { interrogerIA, objet } from "../lib/ia.js";
 import { signer } from "../lib/lettre.js";
-import { PROMPT_ROUTEUR, PROMPT_VENDEUR, RAYONS } from "../lib/prompts.js";
+import { chargerMetier, MODELE_DEFAUT } from "../lib/metier.js";
+import { intentionsDe, promptRouteur, promptVendeur, rayonsDe } from "../lib/prompts.js";
 import {
   ajouterSecurite, estPoppers, filtrerLubrifiants, lireLangue, lireNumeros, montantsDans, parleDePoppers, poppersInterdits,
   produitPublic, texteAjout, texteComposition, texteLimite, texteRefusPoppers, texteRien, texteSelection, verifierReponse
 } from "../lib/regles.js";
+import { lireIntrouvables } from "../lib/statistiques.js";
+import { lireAVoixHaute } from "../lib/voix.js";
 
-const MODELE_ROUTEUR = "openai/gpt-4.1-mini"; /* modèle du classificateur dans le DSL */
-const MODELE_VENDEUR = "openai/gpt-4.1-mini";
+/* Le classement de la demande garde toujours le même modèle : seul celui qui rédige se choisit dans l'administration. */
+const MODELE_ROUTEUR = MODELE_DEFAUT;
 const TEMPERATURE = 0.35;
 const SEUIL_GUIDES = 0.3;
 const MAX_ARTICLES = 10;
@@ -21,15 +24,11 @@ const THEMES_BANDE = { univers: "panier", conseil_couple: "couple", scenario: "s
 const texteCourt = { type: "string" };
 const texteOuNul = { type: ["string", "null"] };
 
-const SCHEMA_ROUTEUR = objet({
-  intention: {
-    type: "string",
-    enum: ["produit", "ajout_panier", "univers", "conseil_couple", "poppers_general", "scenario", "test", "panier",
-      "panier_modifie", "medical_ou_hors_sujet", "salutation"]
-  },
+const schemaRouteur = (metier) => objet({
+  intention: { type: "string", enum: intentionsDe(metier) },
   recherches: {
     type: "array",
-    items: objet({ rayon: { type: "string", enum: RAYONS }, requete: texteCourt, marque: texteOuNul })
+    items: objet({ rayon: { type: "string", enum: rayonsDe(metier) }, requete: texteCourt, marque: texteOuNul })
   },
   articles_choisis: { type: "array", items: { type: "integer" } },
   quantite: { type: "integer" },
@@ -44,7 +43,8 @@ const SCHEMA_ROUTEUR = objet({
 /* "skus" d'abord : l'IA choisit les articles, puis rédige en accord avec ce choix. */
 const SCHEMA_VENDEUR = objet({
   skus: { type: "array", items: texteCourt },
-  reply: texteCourt
+  reply: texteCourt,
+  introuvables: { type: "array", items: texteCourt }
 });
 
 /* ================= LECTURE DE LA DEMANDE ================= */
@@ -132,29 +132,10 @@ async function chercherGuides(embedding) {
 }
 
 /* ================= VOIX ================= */
-async function synthetiserVoix(reply) {
-  try {
-    const res = await fetch("https://api.openai.com/v1/audio/speech", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env("OPENAI_API_KEY")}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: "tts-1",
-        voice: "onyx",
-        speed: 0.98,
-        input: reply.replace(/[*_#⚠️]/gu, "").slice(0, 3000)
-      }),
-      signal: AbortSignal.timeout(25000)
-    });
-    if (!res.ok) throw new Error(`OpenAI voix ${res.status}`);
-    return Buffer.from(await res.arrayBuffer()).toString("base64");
-  } catch (err) {
-    console.error("Voix indisponible :", err);
-    return null;
-  }
-}
+const synthetiserVoix = (reply, voix) => lireAVoixHaute(reply, voix).catch((err) => {
+  console.error("Voix indisponible :", err);
+  return null;
+});
 
 /* ================= CONSTRUCTION DE LA RÉPONSE ================= */
 const ficheIA = (p) => ({
@@ -199,7 +180,7 @@ async function repondreComposition({ composition, langueEcran }) {
   };
 }
 
-async function router(demande, connus) {
+async function router(demande, connus, metier) {
   const { message, history, panier, affiches, langueEcran } = demande;
   const contexte = {
     langue_ecran: langueEcran,
@@ -212,9 +193,9 @@ async function router(demande, connus) {
       temperature: 0,
       max_tokens: 700,
       nom: "routage",
-      schema: SCHEMA_ROUTEUR,
+      schema: schemaRouteur(metier),
       messages: [
-        { role: "system", content: `${PROMPT_ROUTEUR}\n\n<contexte>${JSON.stringify(contexte)}</contexte>` },
+        { role: "system", content: `${promptRouteur(metier)}\n\n<contexte>${JSON.stringify(contexte)}</contexte>` },
         ...history.slice(-8),
         { role: "user", content: message }
       ]
@@ -235,7 +216,7 @@ async function router(demande, connus) {
   }
 }
 
-async function repondre(demande) {
+async function repondre(demande, metier) {
   if (demande.composition) return repondreComposition(demande);
   const { evenement, history, panier, affiches, dejaProposes } = demande;
   const messagesClient = [...history.filter((m) => m.role === "user").map((m) => m.content), demande.message];
@@ -246,7 +227,7 @@ async function repondre(demande) {
   ]);
   const message = evenement ? decrireEvenement(evenement, connus) : demande.message;
   if (!message) throw new ErreurPublique("Article introuvable.", 404);
-  const plan = await router({ ...demande, message }, connus);
+  const plan = await router({ ...demande, message }, connus, metier);
   if (evenement) {
     /* L'événement est rédigé en français par la borne : la langue vient de l'échange, et rien n'est à ajouter. */
     Object.assign(plan, { intention: "panier_modifie", langue: demande.langueEcran, prix_max: null });
@@ -265,7 +246,7 @@ async function repondre(demande) {
     plan.recherches.some((r) => r.rayon === "poppers");
 
   /* « Composez-moi un panier à 200 € » : le serveur compose au plus près du plafond, l'IA ne fait que présenter. */
-  const compose = plan.budget_panier && !evenement && !sujetPoppers && ["produit", "univers"].includes(intention)
+  const compose = metier.origine && plan.budget_panier && !evenement && !sujetPoppers && ["produit", "univers"].includes(intention)
     ? await composerPanier({
       profil: plan.profil || "neutre", ambiance: plan.ambiance || "sensuel", budget: plan.budget_panier, exclus: dejaProposes
     }).catch((err) => {
@@ -325,7 +306,9 @@ async function repondre(demande) {
   });
 
   /* Garde-fou 2 : aucune fiche trouvée → réponse fixe, l'IA n'a pas l'occasion d'inventer un article. */
-  if (intention === "produit" && !candidats.size) return { reply: texteRien(langue), products: [] };
+  if (intention === "produit" && !candidats.size) {
+    return { reply: texteRien(langue), products: [], introuvables: lireIntrouvables(recherches.map((r) => r.marque || r.requete)) };
+  }
 
   const totalPanier = lignesPanier.reduce((s, p) => s + Math.round(p.prix_conseille_eur * 100) * p.quantite, 0) / 100;
   const contexte = [
@@ -346,13 +329,13 @@ async function repondre(demande) {
   let ia;
   try {
     ia = await interrogerIA({
-      model: MODELE_VENDEUR,
+      model: metier.modele,
       temperature: TEMPERATURE,
       max_tokens: 1400,
       nom: "conseil",
       schema: SCHEMA_VENDEUR,
       messages: [
-        { role: "system", content: `${PROMPT_VENDEUR}\n\n${contexte}` },
+        { role: "system", content: `${promptVendeur(metier)}\n\n${contexte}` },
         ...history.slice(-12),
         /* Le choix est déjà résolu : on nomme l'article plutôt que de laisser l'IA réinterpréter « le 2 ». */
         { role: "user", content: ajouts.length ? `${message}\n(→ ${ajouts.map(nomCourt).join(" ; ")})` : message }
@@ -400,6 +383,9 @@ async function repondre(demande) {
     reply,
     langue,
     products: produits.map(produitPublic),
+    ...(intention === "produit" && { introuvables: lireIntrouvables(ia.introuvables) }),
+    /* Pour les statistiques : le profil et le budget que le client a donnés pour un panier */
+    ...(compose && { demande: { profil: plan.profil, budget: plan.budget_panier } }),
     ...(suggestions.length && { suggestions: suggestions.map(produitPublic) }),
     ...(THEMES_BANDE[intention] && { themeBande: THEMES_BANDE[intention] }),
     ...(ajouts.length && { cartAdd: ajouts.map((p) => ({ ...produitPublic(p), quantite: p.quantite })) }),
@@ -412,8 +398,9 @@ async function repondre(demande) {
 export default async (req) => {
   try {
     const demande = lireDemande(await req.json().catch(() => null));
-    const reponse = await repondre(demande);
-    const audioBase64 = demande.voiceRequested && reponse.reply ? await synthetiserVoix(reponse.reply) : null;
+    const metier = await chargerMetier();
+    const reponse = await repondre(demande, metier);
+    const audioBase64 = demande.voiceRequested && reponse.reply ? await synthetiserVoix(reponse.reply, metier.voix) : null;
     return json({ ...reponse, audioBase64 });
   } catch (err) {
     if (err instanceof ErreurPublique) return json({ error: err.message }, err.status);

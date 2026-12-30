@@ -1,5 +1,6 @@
 import { json, supabase, embeddings, ErreurPublique } from "../lib/commun.js";
 import { alterner, chercherMots, produitsParSku } from "../lib/catalogue.js";
+import { chargerMetier } from "../lib/metier.js";
 import {
   estPoppers, filtrerLubrifiants, lireNumeros, parleDePoppers, poppersInterdits, produitPublic, rayonsEvoques
 } from "../lib/regles.js";
@@ -69,15 +70,25 @@ function lireDemande(corps) {
   };
 }
 
-/* Les thèmes sont fixes : leurs vecteurs ne sont calculés qu'une fois par instance de la fonction. */
+/* Une règle éphémère en cours (Halloween, Saint-Valentin…) passe en tête de la bande d'accueil.
+   Autre métier : les rayons saisis dans l'administration remplacent les thèmes ci-dessus. */
+function textesDuTheme(theme, metier) {
+  const saison = theme === "accueil" ? metier.ephemeres.slice(0, 2).map((r) => `${r.titre}. ${r.contenu}`) : [];
+  return [...saison, ...(metier.origine ? THEMES[theme] : metier.rayons.slice(0, 8).map((r) => r.description))];
+}
+
+/* Les vecteurs d'un thème ne sont calculés qu'une fois par instance de la fonction, tant que ses textes ne changent pas. */
 const vecteursThemes = new Map();
-function vecteursDuTheme(theme) {
-  if (!vecteursThemes.has(theme)) {
-    const calcul = embeddings(THEMES[theme]);
-    vecteursThemes.set(theme, calcul);
-    calcul.catch(() => vecteursThemes.delete(theme));
+async function vecteursDuTheme(theme) {
+  const textes = textesDuTheme(theme, await chargerMetier());
+  const cle = JSON.stringify(textes);
+  if (!vecteursThemes.has(cle)) {
+    if (vecteursThemes.size > 40) vecteursThemes.clear();
+    const calcul = embeddings(textes);
+    vecteursThemes.set(cle, calcul);
+    calcul.catch(() => vecteursThemes.delete(cle));
   }
-  return vecteursThemes.get(theme);
+  return vecteursThemes.get(cle);
 }
 
 async function proches(embedding, seuil, nombre) {
@@ -114,11 +125,14 @@ async function suggerer({ theme, message, historique, exclus, panier }) {
     court ? chercherMots(message) : []
   ]);
   const [duTexte, duTheme] = vecteurs;
-  const listes = await Promise.all([
+  /* Une recherche trop lente (base qui se réveille) ne vide pas la bande : les autres suffisent. */
+  const lectures = await Promise.allSettled([
     /* « menottes », « womanizer » : la similarité les note trop bas, le mot exact prend le relais. */
     ...duTexte.map(async (v) => [...await proches(v, court ? SEUIL_TEXTE_COURT : SEUIL_TEXTE, 40), ...melanger(aLaLettre)]),
     ...duTheme.map((v) => proches(v, SEUIL_THEME, 12))
   ]);
+  const listes = lectures.filter((l) => l.status === "fulfilled").map((l) => l.value);
+  if (lectures.length && !listes.length) throw lectures[0].reason;
   const contexte = [...historique, message].join("\n");
   const filtrees = listes.map((liste) => {
     const permis = filtrerLubrifiants(liste, [...articlesPanier.values()], rayonsEvoques(contexte)).filter((p) => !estPoppers(p));

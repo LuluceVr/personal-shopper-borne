@@ -1,13 +1,13 @@
 import { json, nettoyer, ErreurPublique } from "../lib/commun.js";
 import { produitsParSku } from "../lib/catalogue.js";
 import { interrogerIA, objet } from "../lib/ia.js";
-import { PROMPT_FICHE } from "../lib/prompts.js";
+import { chargerMetier } from "../lib/metier.js";
+import { promptFiche } from "../lib/prompts.js";
 import { estPoppers, lireLangue, verifierReponse } from "../lib/regles.js";
 
 /* Texte de la fiche d'un article : une accroche improvisée à chaque client et un descriptif clair.
    Le catalogue répète presque toujours le nom de l'article en guise de description. */
 
-const MODELE_FICHE = "openai/gpt-4.1-mini";
 const NOMS_LANGUES = { fr: "français", en: "anglais", es: "espagnol" };
 const SCHEMA_FICHE = objet({
   accroche: { type: "string" },
@@ -37,6 +37,7 @@ export function champsFiables(p) {
 }
 
 async function rediger(p, langue) {
+  const metier = await chargerMetier();
   const fiche = {
     marque: nettoyer(p.marque), nom: nettoyer(p.modele), categorie: nettoyer(p.categorie),
     description: nettoyer(p.description_courte).slice(0, 600), sens: nettoyer(p.sens_associe),
@@ -44,13 +45,13 @@ async function rediger(p, langue) {
     niveau: nettoyer(p.niveau_experience), soin: nettoyer(p.compatibilite_soin)
   };
   const ia = await interrogerIA({
-    model: MODELE_FICHE,
+    model: metier.modele,
     temperature: 0.9,
     max_tokens: 450,
     nom: "fiche",
     schema: SCHEMA_FICHE,
     messages: [
-      { role: "system", content: PROMPT_FICHE },
+      { role: "system", content: promptFiche(metier) },
       { role: "user", content: `<fiche>${JSON.stringify(fiche)}</fiche>\nÉcris tout en ${NOMS_LANGUES[langue]}.` }
     ]
   });

@@ -1,36 +1,12 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { env, json, supabase, embeddings, nettoyer, COLONNES_PRODUIT, ErreurPublique } from "../lib/commun.js";
+import { json, supabase, embeddings, nettoyer, COLONNES_PRODUIT, ErreurPublique } from "../lib/commun.js";
+import { ouvrirSession, verifierSession } from "../lib/session.js";
 
 const TAILLE_LOT = 50;
 const TAILLE_PAGE = 50;
-const DUREE_SESSION_MS = 8 * 60 * 60 * 1000;
 const CHAMPS_TEXTE = [
   "sku_base", "marque", "modele", "categorie", "sens_associe", "mode_stimulation", "profil_et_age",
   "niveau_experience", "compatibilite_soin", "description_courte", "url_image"
 ];
-
-/* ================= SESSION ================= */
-const hmac = (texte) => createHmac("sha256", env("ADMIN_PASSWORD")).update(texte).digest("hex");
-const egal = (a, b) => {
-  const [x, y] = [Buffer.from(String(a)), Buffer.from(String(b))];
-  return x.length === y.length && timingSafeEqual(x, y);
-};
-
-function ouvrirSession(motDePasse) {
-  /* Comparaison des empreintes : durée constante, quelle que soit la longueur saisie. */
-  if (!egal(hmac(`mdp:${motDePasse ?? ""}`), hmac(`mdp:${env("ADMIN_PASSWORD")}`))) {
-    throw new ErreurPublique("Mot de passe incorrect.", 401);
-  }
-  const expire = Date.now() + DUREE_SESSION_MS;
-  return { token: `${expire}.${hmac(`session:${expire}`)}` };
-}
-
-function verifierSession(req) {
-  const [expire, signature] = (req.headers.get("authorization") || "").replace(/^Bearer /, "").split(".");
-  if (!signature || !(Number(expire) > Date.now()) || !egal(signature, hmac(`session:${expire}`))) {
-    throw new ErreurPublique("Session expirée, reconnectez-vous.", 401);
-  }
-}
 
 /* ================= FICHES PRODUIT ================= */
 function lirePrix(valeur) {

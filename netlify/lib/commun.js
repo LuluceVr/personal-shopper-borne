@@ -21,7 +21,19 @@ export function json(data, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-export async function supabase(chemin, { method = "GET", body, headers = {} } = {}) {
+/* Base au repos : la première recherche par le sens relit tout le catalogue et peut dépasser la limite de Supabase (57014).
+   Elle a déjà réchauffé la mémoire : la seconde aboutit. Les écritures ne sont jamais rejouées. */
+export async function supabase(chemin, options = {}) {
+  try {
+    return await interrogerSupabase(chemin, options);
+  } catch (err) {
+    const lecture = !options.method || options.method === "GET" || chemin.startsWith("rpc/match_");
+    if (err.code !== "57014" || !lecture) throw err;
+    return interrogerSupabase(chemin, options);
+  }
+}
+
+async function interrogerSupabase(chemin, { method = "GET", body, headers = {} } = {}) {
   const base = env("SUPABASE_URL").replace(/\/+$/, "");
   const cle = env("SUPABASE_SERVICE_ROLE_KEY");
   const res = await fetch(`${base}/rest/v1/${chemin}`, {

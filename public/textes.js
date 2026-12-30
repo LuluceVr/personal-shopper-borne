@@ -3,6 +3,12 @@
   "use strict";
 
   const fr = {
+    lireSuite: "Lire la suite",
+    qrSansReseau: "Tout le texte, sans internet",
+    qrEnLigne: "Revenir à la lettre en ligne",
+    qrTexteAide: "Votre texte complet, sans rien résumer. Scannez les pages dans l'ordre avec une application de lecture de QR codes.",
+    a2iAide: "Scannez pour découvrir le studio qui a conçu ce conseiller : agents IA et bornes interactives pour le commerce.",
+    a2iDecouvrir: "Voir la page ici",
     ongletCatalogue: "Catalogue",
     ongletPanier: "Panier",
     clientSuivant: "Client suivant",
@@ -132,6 +138,12 @@
   };
 
   const en = {
+    lireSuite: "Read more",
+    qrSansReseau: "Full text, no internet needed",
+    qrEnLigne: "Back to the online letter",
+    qrTexteAide: "Your complete text, nothing left out. Scan the pages in order with a QR code reader app.",
+    a2iAide: "Scan to meet the studio behind this adviser: AI agents and interactive kiosks for shops.",
+    a2iDecouvrir: "See the page here",
     ongletCatalogue: "Catalogue",
     ongletPanier: "Basket",
     clientSuivant: "Next customer",
@@ -261,6 +273,12 @@
   };
 
   const es = {
+    lireSuite: "Leer más",
+    qrSansReseau: "Todo el texto, sin internet",
+    qrEnLigne: "Volver a la carta en línea",
+    qrTexteAide: "Su texto completo, sin resumir nada. Escanee las páginas en orden con una aplicación de lectura de códigos QR.",
+    a2iAide: "Escanee para conocer el estudio que ha creado este asesor: agentes de IA y quioscos interactivos para comercios.",
+    a2iDecouvrir: "Ver la página aquí",
     ongletCatalogue: "Catálogo",
     ongletPanier: "Cesta",
     clientSuivant: "Siguiente cliente",

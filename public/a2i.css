@@ -1,4 +1,4 @@
-/* Page vitrine A²i : velours nuit et filigrane d'or, comme la borne. S'affiche aussi dans la borne : aucun filtre ni animation sans fin. */
+/* Page vitrine A²i : velours nuit et filigrane d'or, comme la borne. S'affiche aussi dans la borne : aucun filtre, et rien ne bouge hors de l'écran. */
 @font-face { font-family: "Lora"; src: url("fonts/lora.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
 :root { --nuit: #120b2a; --velours: #21134b; --or: #f0cf80; --or-clair: #ffe9ae; --texte: #efe8f7; --doux: #c5b8dd; --filet: rgba(240, 207, 128, 0.3); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -14,11 +14,16 @@ p { text-wrap: pretty; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--or-clair); outline-offset: 3px; }
 
-.tete { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-block: 18px; }
+.tete { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-block: 18px; }
 .tete > a { line-height: 0; }
 .tete nav { display: flex; align-items: center; gap: 30px; font-size: 1rem; }
 .tete nav a:not(.bouton) { text-decoration: none; color: var(--doux); }
 .tete nav a:not(.bouton):hover { color: var(--or-clair); }
+.drapeaux { display: flex; }
+.drapeaux button { display: grid; place-items: center; width: 46px; height: 44px; border: none; background: none; cursor: pointer; }
+.drapeaux svg { width: 33px; height: 22px; border-radius: 4px; opacity: 0.6; transition: opacity 0.15s ease; }
+.drapeaux button:hover svg { opacity: 1; }
+.drapeaux [aria-pressed="true"] svg { opacity: 1; box-shadow: 0 0 0 2px var(--nuit), 0 0 0 4px var(--or); }
 .bouton { display: inline-flex; align-items: center; min-height: 48px; padding: 10px 24px; border: 1px solid var(--or); border-radius: 999px; background: none; color: var(--or-clair); font: 600 1rem "Lora", serif; text-decoration: none; cursor: pointer; transition: background 0.2s ease, transform 0.15s ease; }
 .bouton:hover { background: rgba(240, 207, 128, 0.13); }
 .bouton:active { transform: translateY(1px); }
@@ -30,7 +35,7 @@ a { color: inherit; }
 .ouverture-texte { position: relative; z-index: 1; margin-right: -40px; }
 .ouverture-texte p { max-width: 33em; margin: 26px 0 34px; font-size: 1.18rem; color: var(--doux); }
 .astre { position: relative; aspect-ratio: 1; }
-.astrolabe { position: absolute; left: 50%; top: 50%; width: 158%; max-width: none; margin: -79% 0 0 -79%; animation: tourner 2.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.astrolabe { pointer-events: none; position: absolute; left: 50%; top: 50%; width: 158%; max-width: none; margin: -79% 0 0 -79%; animation: tourner 2.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
 .visage { position: relative; display: block; width: 100%; height: auto; }
 @keyframes tourner { from { opacity: 0; transform: rotate(-38deg) scale(0.94); } }
 
@@ -54,15 +59,43 @@ a { color: inherit; }
 .panier b { display: block; width: 94%; height: 100%; border-radius: 6px; background: #b98436; }
 .panier canvas { width: 120px; height: 120px; flex-shrink: 0; }
 
-.metier { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 64px; align-items: center; max-width: 960px; padding: 46px 0; border-bottom: 1px solid var(--filet); }
-.metier.inverse { grid-template-columns: minmax(0, 1fr) 330px; margin-left: auto; }
-.metier.inverse svg { order: 2; }
-.metier:last-child { border-bottom: none; }
-.metier svg { width: 100%; fill: none; stroke: url(#or); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.metier .fin { stroke: #9a83d6; stroke-width: 1; stroke-opacity: 0.55; }
-.metier .plein { fill: rgba(240, 207, 128, 0.12); }
-.metier .astral { fill: #ffe9ae; stroke: none; }
-.metier p { max-width: 32em; margin-top: 12px; color: var(--doux); }
+.metier { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 64px; align-items: center; padding: 72px 0; border-bottom: 1px solid var(--filet); }
+.metier.inverse { grid-template-columns: minmax(0, 1fr) minmax(0, 480px); }
+.metier.inverse .scenes { order: 2; }
+.metier.double { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 48px; }
+.double .scenes { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.scenes, .propos { min-width: 0; }
+.propos h3 { font-size: 1.15rem; color: var(--or); }
+.propos p { max-width: 32em; margin-top: 18px; color: var(--doux); }
+.propos .accroche { margin-top: 10px; font-size: clamp(1.7rem, 3vw, 2.5rem); line-height: 1.16; letter-spacing: -0.015em; text-wrap: balance; color: var(--or-clair); }
+.double .accroche { font-size: clamp(1.7rem, 2.5vw, 2.05rem); }
+.propos .bouton { margin-top: 28px; }
+.note { padding-top: 22px; font-size: 0.9rem; color: var(--doux); }
+
+/* Miroir d'essayage : l'image du dessus se dévoile, un filet d'or suit le bord du balayage. */
+.essai { width: 100%; max-width: max(300px, calc((100dvh - 250px) * 0.8)); min-width: 0; } /* portrait, conseil et vignettes tiennent ensemble à l'écran */
+.inverse .essai { margin-left: auto; }
+.miroir { position: relative; overflow: hidden; aspect-ratio: 4 / 5; border: 1px solid var(--filet); background: #1a1038; }
+.miroir img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.miroir .dessus { clip-path: inset(0 100% 0 0); }
+.balaye .dessus { animation: devoiler 0.8s cubic-bezier(0.6, 0, 0.2, 1) forwards; }
+.reflet { position: absolute; inset: 0; opacity: 0; border-left: 2px solid var(--or-clair); pointer-events: none; }
+.balaye .reflet { animation: suivre 0.8s cubic-bezier(0.6, 0, 0.2, 1); }
+@keyframes devoiler { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes suivre { from { opacity: 1; transform: none; } 90% { opacity: 1; } to { opacity: 0; transform: translateX(100%); } }
+.bascule { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--or); border-radius: 50%; background: rgba(18, 11, 42, 0.78); cursor: pointer; }
+.bascule svg { width: 20px; height: 20px; fill: none; stroke: var(--or-clair); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.bascule .l, .arret .bascule .p { display: none; }
+.arret .bascule .l { display: block; }
+.essai figcaption { min-height: 5.6em; padding: 14px 0 10px; line-height: 1.45; }
+.essai figcaption strong { display: block; font-size: 1.2rem; font-weight: 600; color: var(--or-clair); }
+.essai figcaption span { color: var(--doux); }
+.choix { position: relative; display: flex; gap: 8px; padding: 4px; margin: 0 -4px; overflow-x: auto; scrollbar-width: none; }
+.choix::-webkit-scrollbar { display: none; }
+.choix button { flex: 0 0 auto; width: 56px; height: 56px; border: 1px solid var(--filet); background-color: var(--velours); cursor: pointer; opacity: 0.8; transition: opacity 0.2s ease; }
+.choix button:hover { opacity: 1; }
+.choix [aria-pressed="true"] { opacity: 1; border-color: transparent; outline: 2px solid var(--or-clair); }
+.choix button:focus-visible { outline: 3px solid var(--or-clair); outline-offset: 1px; }
 
 .pilotage { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; padding-block: 76px; }
 .pilotage p { margin-top: 20px; color: var(--doux); }
@@ -97,14 +130,21 @@ form :is(input, select, textarea):focus { outline: 3px solid var(--or); outline-
   .astre { width: min(78vw, 400px); margin: 26px auto 0; }
   .conseillers { padding-block: 44px 20px; }
   .vedette { grid-template-columns: 1fr; gap: 34px; margin-inline: -12px; padding: 30px 22px; }
-  .metier, .metier.inverse { grid-template-columns: minmax(96px, 30%) minmax(0, 1fr); gap: 22px; align-items: start; padding: 28px 0; }
-  .metier.inverse svg { order: 0; }
+  .metier, .metier.inverse, .metier.double { grid-template-columns: 1fr; gap: 30px; padding: 44px 0; }
+  .metier.inverse .scenes { order: 0; }
+  .essai, .inverse .essai { max-width: 540px; margin-inline: auto; }
+  .double .scenes { gap: 14px; }
+  .tete nav { gap: 14px; }
   .pilotage, .contact { grid-template-columns: 1fr; gap: 34px; padding-block: 48px; }
   .contact > div > img { display: none; }
   .contact > div > p { margin-bottom: 0; }
 }
 @media (max-width: 520px) {
   .tete, main > section, .bas { padding-inline: 20px; }
+  .tete .bouton { display: none; } /* le même bouton est juste en dessous, dans l'ouverture */
+  .double .choix { gap: 5px; }
+  .double .choix button { width: 48px; height: 48px; }
+  .double figcaption { min-height: 8em; font-size: 0.95rem; }
   form { grid-template-columns: 1fr; }
   .panier canvas { width: 96px; height: 96px; }
 }

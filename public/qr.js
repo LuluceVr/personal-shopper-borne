@@ -3,7 +3,7 @@
 ((racine) => {
   "use strict";
 
-  const COTE = 320, FINESSE = 3; /* 320 px à l'écran, dessinés en 960 pour rester nets */
+  const COTE = 320, FINESSE = 2; /* 320 px à l'écran, dessinés en 640 pour rester nets */
   const MARGE = 4;
   const OCTETS_PAR_PAGE = 330; /* au-delà, un module fait moins de 3 px à l'écran */
   qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
@@ -18,7 +18,7 @@
     qr.make();
     const n = qr.getModuleCount(), total = COTE * FINESSE, pas = total / (n + MARGE * 2);
     canvas.width = canvas.height = total;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }); /* dessiné par le processeur : la mémoire graphique reste libre */
     ctx.fillStyle = "#fffaf0";
     ctx.fillRect(0, 0, total, total);
     const bronze = ctx.createLinearGradient(0, 0, total, total);
@@ -39,15 +39,15 @@
     const metal = ctx.createLinearGradient(centre - rayon, centre - rayon, centre + rayon, centre + rayon);
     [[0, "#fff0bd"], [0.45, "#cf9d3f"], [1, "#8a5f1f"]].forEach(([p, c]) => metal.addColorStop(p, c));
     disque(rayon, "#fff");
-    disque(rayon - 5, metal);
-    disque(rayon - 13, "#fff");
+    disque(rayon - 1.7 * FINESSE, metal);
+    disque(rayon - 4.3 * FINESSE, "#fff");
     portraitPret.then(() => {
       if (!portrait.naturalWidth || canvas.dataset.texte !== texte) return;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(centre, centre, rayon - 16, 0, Math.PI * 2);
+      ctx.arc(centre, centre, rayon - 5.3 * FINESSE, 0, Math.PI * 2);
       ctx.clip();
-      const cote = (rayon - 16) * 2;
+      const cote = (rayon - 5.3 * FINESSE) * 2;
       ctx.drawImage(portrait, centre - cote / 2, centre - cote / 2, cote, cote);
       ctx.restore();
     });

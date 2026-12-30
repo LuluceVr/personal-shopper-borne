@@ -25,7 +25,7 @@
     let echelle = montant > 200 ? "prestige" : "classique";
     let glisse = null, pivote = false;
     hote.innerHTML = ORNEMENTS.cadran();
-    const svg = hote.querySelector("svg");
+    const svg = hote.querySelector(".cadran"), socle = hote.querySelector(".socle"); /* socle : le seul calque qui ne tourne pas sous le doigt */
     const aiguille = svg.querySelector(".aiguille"), reperes = svg.querySelector(".reperes");
     svg.querySelector(".legende-budget").textContent = textes.legende;
     hote.setAttribute("aria-label", textes.legende);
@@ -65,7 +65,7 @@
     }
 
     const angleDe = (e) => {
-      const m = svg.getScreenCTM().inverse();
+      const m = socle.getScreenCTM().inverse();
       const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
       return { angle: (Math.atan2(p.x, -p.y) * 180) / Math.PI, rayon: Math.hypot(p.x, p.y) };
     };

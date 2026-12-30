@@ -13,9 +13,14 @@
   --border-gold: rgba(245, 197, 66, 0.35);
   --line: rgba(255, 255, 255, 0.13);
   --alert: #ffb4a2;
-  /* Les photos du fournisseur ont un fond blanc : fondues en « multiply », il prend la couleur de cet écrin.
-     Il doit rester clair, sinon les articles sombres deviennent illisibles. */
+  /* Règle de cette feuille : la tablette de la boutique a un petit processeur graphique. Pas de mask,
+     de filter ni de mix-blend-mode, pas d'animation carte par carte ni d'animation sans fin au repos : recalculés
+     à chaque image, ces effets la saturent. */
+  /* Écrin clair des photos et des champs : sombre, il rendrait les articles noirs illisibles. */
   --ecrin: radial-gradient(ellipse at 50% 38%, #fffaf6 0%, #f8ebf3 46%, #e4d5f2 100%);
+  /* Même écrin en transparence, posé par-dessus les photos : leur fond blanc en prend la couleur sans mode de fusion */
+  --teinte: radial-gradient(ellipse at 50% 38%, rgba(255, 116, 5, 0.036) 0%, rgba(168, 5, 105, 0.08) 46%, rgba(91, 0, 176, 0.165) 100%);
+  --fond-bande: #150e27;
   --serif: "Lora", Georgia, "Times New Roman", serif;
   --velours: radial-gradient(ellipse at 50% 30%, #2c1a55 0%, #1b1140 48%, #120b2a 100%);
   --ecrin-lisere: inset 0 0 0 1px rgba(245, 197, 66, 0.55);
@@ -65,7 +70,8 @@ button { font-family: inherit; color: inherit; cursor: pointer; touch-action: ma
   flex-shrink: 0;
   width: min(58dvh, 100% + 36px);
   margin: 0 -18px -5dvh; /* la bulle recouvre la brume d'où il sort */
-  transition: transform 0.3s ease, width 0.3s ease;
+  transition: transform 0.3s ease;
+  will-change: transform, translate; /* flottement au repos : borne.js, au rythme de la bande */
 }
 
 /* Brume dorée et mauve à sa base, devant lui */
@@ -75,14 +81,11 @@ button { font-family: inherit; color: inherit; cursor: pointer; touch-action: ma
   z-index: 2;
   inset: 74% -4% -8%;
   background:
-    radial-gradient(ellipse 34% 40% at 24% 52%, rgba(245, 197, 66, 0.26), transparent),
-    radial-gradient(ellipse 34% 40% at 76% 52%, rgba(245, 197, 66, 0.26), transparent),
-    radial-gradient(ellipse 50% 50% at 50% 62%, rgba(74, 48, 128, 0.75), transparent);
-  filter: blur(10px);
+    radial-gradient(ellipse 26% 44% at 26% 52%, rgba(245, 197, 66, 0.26), transparent),
+    radial-gradient(ellipse 26% 44% at 74% 52%, rgba(245, 197, 66, 0.26), transparent),
+    radial-gradient(ellipse 50% 44% at 50% 56%, rgba(74, 48, 128, 0.75), transparent);
   pointer-events: none;
-  animation: brume 7s ease-in-out infinite alternate;
 }
-@keyframes brume { from { transform: translateX(-2.5%); opacity: 0.8; } to { transform: translateX(2.5%) scaleY(1.12); opacity: 1; } }
 
 #shopper-img {
   position: relative;
@@ -90,13 +93,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; touch-action: ma
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
-  --bords: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 8%, #000 20%, #000 80%, rgba(0, 0, 0, 0.35) 92%, transparent 100%);
-  --hauteur: linear-gradient(180deg, transparent 0%, #000 9%, #000 72%, rgba(0, 0, 0, 0.55) 86%, transparent 99%);
-  --coins: radial-gradient(ellipse 62% 76% at 50% 56%, #000 68%, transparent 100%);
-  -webkit-mask-image: var(--bords), var(--hauteur), var(--coins);
-  -webkit-mask-composite: source-in;
-  mask-image: var(--bords), var(--hauteur), var(--coins);
-  mask-composite: intersect;
+  /* Le fondu des bords est déjà dans l'image (WebP transparent, tiré du .jpg du même nom) */
 }
 
 #shopper-img.speaking { animation: floatTalk 0.45s infinite alternate ease-in-out; }
@@ -157,8 +154,6 @@ button { font-family: inherit; color: inherit; cursor: pointer; touch-action: ma
 #speech-text strong { color: var(--gold-light); }
 
 /* États de l'avatar, repris de Djinn Fizz */
-.state-idle { animation: idleFloat 3.6s ease-in-out infinite; }
-@keyframes idleFloat { 0%, 100% { transform: none; } 50% { transform: translateY(-7px); } }
 .state-listening { transform: rotate(-4deg) scale(1.03); }
 .state-bounce { animation: actionBounce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1); }
 @keyframes actionBounce { 40% { transform: scale(1.08); } }
@@ -219,11 +214,11 @@ button { font-family: inherit; color: inherit; cursor: pointer; touch-action: ma
   white-space: nowrap;
 }
 .tab svg, .outil svg { width: 34px; height: 34px; fill: none; stroke: url(#trait-or); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
-.tab svg { transition: transform 0.2s ease, filter 0.2s ease; }
+.tab svg { transition: transform 0.2s ease; }
 .tab::after { content: ""; position: absolute; left: 18%; right: 18%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: linear-gradient(90deg, transparent, var(--gold) 25% 75%, transparent); transform: scaleX(0); transition: transform 0.25s ease; }
 .tab[aria-selected="true"] { color: var(--gold-light); }
 .tab[aria-selected="true"]::after { transform: none; }
-.tab[aria-selected="true"] svg { filter: drop-shadow(0 0 7px rgba(245, 197, 66, 0.55)); }
+.tab[aria-selected="true"] { background: radial-gradient(ellipse 50% 52% at 50% 38%, rgba(245, 197, 66, 0.2), transparent); }
 .tab:active svg, .outil:active svg { transform: scale(0.92); }
 .outil { min-width: 78px; font-weight: 500; font-size: 0.76rem; }
 .outil svg { width: 28px; height: 28px; margin: 3px 0; }
@@ -289,7 +284,7 @@ symbol .voile { fill: rgba(245, 197, 66, 0.16); }
 .picto { flex-shrink: 0; width: 38px; height: 38px; fill: none; stroke: url(#trait-or); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .picto .rose { fill: url(#fond-rose); }
 .picto .voile { fill: rgba(245, 197, 66, 0.13); }
-.picto .onde { transform-origin: 23px 15px; animation: onde 2.6s ease-out infinite; }
+.picto .onde { transform-origin: 23px 15px; animation: onde 2.6s ease-out 3; }
 @keyframes onde { 0% { transform: scale(0.55); opacity: 0; } 35% { opacity: 1; } 80%, 100% { transform: scale(1.05); opacity: 0; } }
 
 .chips-grid { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; }
@@ -330,24 +325,28 @@ symbol .voile { fill: rgba(245, 197, 66, 0.16); }
 
 /* ================= BANDE DE SUGGESTIONS ================= */
 /* Compacte par défaut (vignettes seules) ; en grand sur l'accueil, où la place est libre. */
-.bande { --vignette: 62px; flex-shrink: 0; padding: 9px 0; border-top: 1px solid var(--border-gold); background: rgba(21, 14, 38, 0.8); }
+.bande { --vignette: 62px; flex-shrink: 0; padding: 9px 0; border-top: 1px solid var(--border-gold); background: var(--fond-bande); }
 .bande-entete { display: none; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 20px 9px; }
 .bande-entete p { font-size: 0.86rem; color: var(--text-muted); white-space: nowrap; }
 .bande-fenetre {
+  position: relative;
   overflow: hidden;
   touch-action: pan-y;
   cursor: grab;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
+/* Bords en fondu : deux voiles de la couleur du fond, bien moins coûteux qu'un masque sur une bande qui bouge */
+.bande-fenetre::before, .bande-fenetre::after { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 28px; background: linear-gradient(90deg, var(--fond-bande), rgba(21, 14, 39, 0)); pointer-events: none; }
+.bande-fenetre::after { left: auto; right: 0; transform: scaleX(-1); }
 .bande-piste { display: flex; width: max-content; will-change: transform; transition: opacity 0.25s ease; }
 .bande-piste.change { opacity: 0; }
 .bande-lot { display: flex; flex-shrink: 0; }
 .vignette { flex-shrink: 0; width: calc(var(--vignette) + 10px); padding: 0 5px; border: none; background: none; text-align: center; }
 .vignette:focus-visible { outline: none; }
 .vignette:focus-visible .vignette-photo { outline: 3px solid var(--gold-light); outline-offset: -3px; }
-.vignette-photo { display: block; width: var(--vignette); height: var(--vignette); border-radius: 12px; background: var(--ecrin); box-shadow: var(--ecrin-lisere); overflow: hidden; isolation: isolate; }
-.vignette-photo img { width: 100%; height: 100%; object-fit: contain; padding: 4px; mix-blend-mode: multiply; pointer-events: none; }
+.vignette-photo { position: relative; display: block; width: var(--vignette); height: var(--vignette); border-radius: 12px; background: #fff; overflow: hidden; }
+.vignette-photo::after, .product-photo:not(.no-photo)::after { content: ""; position: absolute; inset: 0; background: var(--teinte); pointer-events: none; }
+.vignette-photo::after { border-radius: 12px; box-shadow: var(--ecrin-lisere); }
+.vignette-photo img { width: 100%; height: 100%; object-fit: contain; padding: 4px; pointer-events: none; }
 .vignette:active .vignette-photo { transform: scale(0.96); }
 .vignette-nom, .vignette-prix { display: none; }
 .vignette-attente { width: calc(var(--vignette) + 10px); padding: 0 5px; }
@@ -421,17 +420,16 @@ symbol .voile { fill: rgba(245, 197, 66, 0.16); }
   border-radius: 16px;
   background: var(--bg-card);
   overflow: hidden;
-  animation: cardIn 0.35s ease backwards;
 }
 @keyframes cardIn { from { opacity: 0; transform: translateY(12px); } }
 
-.product-photo { height: 210px; background: var(--ecrin); isolation: isolate; display: flex; align-items: center; justify-content: center; }
-.product-photo img { width: 100%; height: 100%; object-fit: contain; padding: 8px; mix-blend-mode: multiply; }
+.product-photo { position: relative; height: 210px; background: #fff; display: flex; align-items: center; justify-content: center; }
+.product-photo img { width: 100%; height: 100%; object-fit: contain; padding: 8px; }
 .product-photo.no-photo { background: linear-gradient(135deg, #2b1c4d, #1a1130); }
 .product-photo.no-photo span { padding: 12px; color: var(--gold-light); font-size: 1.15rem; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
 
-button.product-photo { position: relative; width: 100%; padding: 0; border: none; flex-shrink: 0; }
-.voir-fiche { position: absolute; right: 8px; bottom: 8px; padding: 5px 11px; border-radius: 999px; background: rgba(20, 12, 36, 0.86); color: var(--gold-light); font-size: 0.8rem; font-weight: 650; }
+button.product-photo { width: 100%; padding: 0; border: none; flex-shrink: 0; }
+.voir-fiche { position: absolute; z-index: 1; right: 8px; bottom: 8px; padding: 5px 11px; border-radius: 999px; background: rgba(20, 12, 36, 0.86); color: var(--gold-light); font-size: 0.8rem; font-weight: 650; }
 .product-photo.no-photo .voir-fiche { padding: 5px 11px; font-size: 0.8rem; }
 
 .product-num {
@@ -498,7 +496,6 @@ button.product-photo { position: relative; width: 100%; padding: 0; border: none
   border-radius: 14px;
   background: var(--bg-card);
   line-height: 1.45;
-  animation: cardIn 0.35s ease backwards;
 }
 .idea.kept { border-color: var(--gold); background: rgba(245, 197, 66, 0.1); }
 .idea p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -548,7 +545,7 @@ button.product-photo { position: relative; width: 100%; padding: 0; border: none
 .ligne .num { align-self: center; font-size: 1.05rem; font-weight: 700; }
 .ligne .marque { display: block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.03em; color: #7a5412; }
 .lien-fiche { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; border: none; background: none; color: inherit; font: inherit; text-align: left; }
-.lien-fiche img { flex-shrink: 0; width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #fff; border: 1px solid #ddd5e8; mix-blend-mode: multiply; }
+.lien-fiche img { flex-shrink: 0; width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #fff; border: 1px solid #ddd5e8; }
 .lien-fiche > span { overflow-wrap: break-word; text-decoration: underline; text-decoration-color: #b9adcc; text-underline-offset: 3px; }
 .lien-fiche .sku { text-decoration: none; }
 .ticket .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -623,7 +620,7 @@ dialog[open] { display: flex; flex-direction: column; align-items: center; gap: 
 .toast.show { opacity: 1; transform: none; }
 
 /* ================= MÉDAILLONS ================= */
-.medailles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; flex: 1; min-height: 0; }
+.medailles { animation: cardIn 0.4s ease backwards; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; flex: 1; min-height: 0; }
 .medailles .medaille { grid-column: span 2; }
 .medailles-5 .medaille:nth-child(4) { grid-column: 2 / span 2; }
 .medaille {
@@ -641,7 +638,6 @@ dialog[open] { display: flex; flex-direction: column; align-items: center; gap: 
   color: #f0dba6;
   font: 600 1.06rem/1.25 var(--serif);
   text-align: center;
-  animation: cardIn 0.4s ease backwards;
   transition: transform 0.15s ease;
 }
 /* Filigrane d'angle partagé par les médailles, les fenêtres et le QR code */
@@ -665,9 +661,12 @@ dialog[open] { display: flex; flex-direction: column; align-items: center; gap: 
 .scene { display: flex; flex-direction: column; gap: 12px; padding-bottom: 2px; }
 .scene > h2 { text-align: center; font-size: 1.36rem; }
 .row.centre { justify-content: center; gap: 12px; }
-.cadran-hote { flex: 1; min-height: 250px; display: grid; place-items: center; border-radius: 24px; }
+.cadran-hote { container-type: size; flex: 1; min-height: 250px; display: grid; place-items: center; border-radius: 24px; }
 .cadran-hote:focus:not(:focus-visible) { outline: none; }
-.cadran { width: 100%; height: 100%; max-height: 470px; touch-action: none; cursor: grab; }
+/* Trois dessins superposés : la couronne et l'aiguille tournent sans que le reste soit redessiné */
+.cadran { position: relative; width: min(100cqw, 100cqh * 612 / 452, 636px); aspect-ratio: 612 / 452; touch-action: none; cursor: grab; }
+.cadran svg { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 54.867%; pointer-events: none; }
+.cadran :is(.couronne, .aiguille) { will-change: transform; }
 .cadran.glisse { cursor: grabbing; }
 .cadran text { font-family: var(--serif); fill: #f0dba6; }
 .reperes text { font-size: 19px; font-weight: 600; transition: opacity 0.25s ease; }
@@ -697,6 +696,7 @@ dialog[open] { display: flex; flex-direction: column; align-items: center; gap: 
 .en-attente { opacity: 0.5; }
 
 /* ================= CATALOGUE ================= */
+.compacte .product-card { content-visibility: auto; contain-intrinsic-size: auto 330px; } /* les cartes hors de vue ne sont pas dessinées */
 #panel-catalogue { gap: 10px; padding-top: 12px; }
 .univers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; flex-shrink: 0; }
 .univers-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 78px; padding: 5px 4px 6px; border: 1px solid var(--border-gold); border-radius: 12px; background: rgba(30, 18, 66, 0.72); font-size: 0.78rem; font-weight: 600; line-height: 1.2; color: #e8dcc0; }
@@ -740,7 +740,7 @@ dialog[open] { display: flex; flex-direction: column; align-items: center; gap: 
 .marque-btn small { color: var(--gold); font-weight: 700; }
 .marque-btn[aria-pressed="true"] { background: linear-gradient(135deg, var(--gold), #d9a520); color: var(--ink); }
 .marque-btn[aria-pressed="true"] small { color: inherit; }
-.marque-attente { width: 128px; height: 44px; border-radius: 999px; background: var(--bg-card); animation: attente 1.1s ease-in-out infinite alternate; }
+.marque-attente { width: 128px; height: 44px; border-radius: 999px; background: var(--bg-card); }
 
 /* ================= QR CODES ================= */
 .qr-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 0; text-align: center; font-size: 0.92rem; line-height: 1.4; }
@@ -767,11 +767,11 @@ dialog[open] { display: flex; flex-direction: column; align-items: center; gap: 
 /* ================= CUPIDON ================= */
 .vol { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: none; background: none; overflow: hidden; pointer-events: none; }
 .vol::backdrop { display: none; }
-.vol > div > * { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+.vol > div > * { position: absolute; left: 0; top: 0; }
 .rouleau { border-radius: 10px; background: linear-gradient(90deg, #a87729, #ffeebb 30%, #f6dc97 60%, #a87729); overflow: hidden; }
-.rouleau img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+.rouleau img { width: 100%; height: 100%; object-fit: contain; }
 .cupidon, .cupidon img { width: 120px; height: 120px; }
-.vol i { width: 18px; height: 18px; background: radial-gradient(circle, #fffbe6, #f5c542 70%); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+.vol i { width: 18px; height: 18px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 0l2 8 8 2-8 2-2 8-2-8-8-2 8-2z' fill='%23ffdf80'/%3E%3C/svg%3E") center / contain; }
 
 /* La navigation et la composition ont besoin de toute la hauteur : la bande s'y retire */
 :is([data-onglet="catalogue"], [data-onglet="composer"], [data-onglet="panier"]) .bande { display: none; }

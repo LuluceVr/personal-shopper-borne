@@ -10,6 +10,8 @@
 
   const DELAI_REACTION_MS = 1500; /* plusieurs touches rapprochées dans le panier = une seule réaction */
 
+  let boutique = null; /* identité saisie dans l'administration ; null = réglages d'origine */
+
   /* ================= LANGUE DE L'ÉCRAN ================= */
   const LOCALES = { fr: "fr-FR", en: "en-GB", es: "es-ES" };
   let langue = "fr";
@@ -28,7 +30,7 @@
   };
 
   /* theme : sélection affichée dans la bande défilante dès que l'envie est touchée */
-  const ENVIES = [
+  const ENVIES_ORIGINE = [
     { icone: "test", action: () => ouvrirTest() },
     { icone: "panier", action: () => ouvrirComposer() },
     { icone: "plume", theme: "decouverte" },
@@ -38,16 +40,19 @@
     { icone: "flacon" },
     { icone: "masque", theme: "scenario" }
   ];
+  let envies = ENVIES_ORIGINE;
   const NIVEAUX = TEXTES.fr.niveaux;
 
-  const SPRITES = {
+  const SPRITES_ORIGINE = {
     repos: "images/professeur-repos.webp",
     parole: "images/professeur-parole.webp",
     reflexion: "images/professeur-reflexion.webp",
     clindoeil: "images/professeur-clindoeil.webp"
   };
+  const SPRITES = { ...SPRITES_ORIGINE };
   /* Références conservées : sinon le navigateur peut libérer les images et la bouche prend du retard */
-  const spritesPrecharges = Object.values(SPRITES).map((src) => Object.assign(new Image(), { src }));
+  const precharger = () => Object.values(SPRITES).map((src) => Object.assign(new Image(), { src }));
+  let spritesPrecharges = precharger();
 
   /* ================= ÉTAT ================= */
   /* Tout reste en mémoire vive : rien du client n'est enregistré sur la tablette. */
@@ -62,6 +67,7 @@
     composer: null,        /* { etape, profil, ambiance, budget, resultat } */
     composes: new Set(),   /* SKU déjà proposés dans un panier composé */
     aNavigue: false,
+    bilan: { profils: new Set(), ambiances: new Set(), budgets: [], recommandes: new Set(), ajoutes: new Set(), absents: new Set(), bon: false },
     langueEchange: null,   /* langue de la dernière réponse du conseiller */
     fiches: new Map(),     /* textes improvisés pour ce client : langue + SKU → fiche */
     panierVu: new Map(),   /* sku_base → quantité connue du conseiller */
@@ -134,8 +140,10 @@
   let expressionTimer = null, mouthTimer = null, mouthStopTimer = null, mouthFrame = null;
   let audioEnCours = null, clinDoeilPrevu = false;
 
+  /* Image personnalisée introuvable : retour au repos, puis au conseiller d'origine, sans boucle. */
   image.addEventListener("error", () => {
     if (!image.src.endsWith(SPRITES.repos)) image.src = SPRITES.repos;
+    else if (SPRITES.repos !== SPRITES_ORIGINE.repos) { Object.assign(SPRITES, SPRITES_ORIGINE); image.src = SPRITES.repos; }
   });
 
   function setAvatarState(state) {
@@ -277,9 +285,22 @@
       return [gras];
     }));
     bulle.scrollTop = 0;
+    signalerSuite();
     $("speech-bubble").classList.toggle("bienvenue", texte === txt("accueil"));
     document.querySelector(".shopper-pane").classList.toggle("long-reply", texte.length > 300);
   }
+
+  /* Voile et flèche en bas de la bulle tant qu'il reste du texte plus bas */
+  function signalerSuite() {
+    const b = $("speech-text");
+    $("lecture").classList.toggle("suite", b.scrollHeight - b.clientHeight - b.scrollTop > 6);
+  }
+  $("speech-text").addEventListener("scroll", signalerSuite, { passive: true });
+  new ResizeObserver(signalerSuite).observe($("speech-text"));
+  $("lire-suite").addEventListener("click", () => {
+    const b = $("speech-text");
+    b.scrollBy({ top: Math.max(40, b.clientHeight - 52), behavior: mouvementReduit.matches ? "auto" : "smooth" });
+  });
 
   async function parler(texte, audioBase64 = null) {
     ecrireBulle(texte);
@@ -375,6 +396,8 @@
 
     etat.historique.push({ role: "user", content: message }, { role: "assistant", content: data.reply });
     if (data.langue) etat.langueEchange = data.langue;
+    (data.introuvables || []).forEach((t) => etat.bilan.absents.add(t));
+    if (data.demande) noterDemande(data.demande);
     if (data.poppersInterdits) {
       etat.produits = etat.produits.filter((p) => !p.avertissement);
       afficherProduits();
@@ -382,7 +405,7 @@
     }
     if (data.products.length) {
       etat.produits = data.products;
-      data.products.forEach((p) => etat.proposes.add(p.sku_base));
+      data.products.forEach((p) => { etat.proposes.add(p.sku_base); etat.bilan.recommandes.add(p.sku_base); });
       afficherProduits();
       if (ongletCourant === ongletDepart) ouvrirOnglet("conseils");
     }
@@ -416,14 +439,15 @@
   $("chat-input").addEventListener("blur", () => setAvatarState("state-idle"));
 
   function afficherEnvies() {
-    $("chips").replaceChildren(...ENVIES.map((envie) => {
-      const [titre, detail, message] = TEXTES[langue].envies[envie.icone];
+    $("chips").replaceChildren(...envies.map((envie, i) => {
+      const [titre, detail, message] = envie.message ? [boutique.textes[langue].envies[i].titre, boutique.textes[langue].envies[i].detail, envie.message]
+        : TEXTES[langue].envies[envie.icone];
       const b = el("button", "chip-btn");
       b.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONES[envie.icone]}</svg>`;
       b.append(el("span", "", titre), el("small", "", detail));
       b.addEventListener("click", () => {
         if (envie.action) envie.action();
-        else envoyer(message, envie.theme ? { theme: envie.theme } : null);
+        else envoyer(message, envie.theme ? { theme: envie.theme } : envie.message ? { message } : null);
       });
       return b;
     }));
@@ -677,11 +701,17 @@
 
   /* ================= FICHE D'UN ARTICLE ================= */
   /* La fenêtre s'ouvre tout de suite ; l'accroche improvisée arrive ensuite. */
-  let ficheOuverte = null, ficheSilencieuse = false;
+  let ficheOuverte = null;
+
+  /* Une fenêtre ouverte = le vendeur se tait : la réaction en attente est abandonnée, il garde le panier en mémoire. */
+  function faireSilence() {
+    annulerReaction();
+    noterPanierVu();
+  }
 
   function ouvrirFiche(p, { silencieux = false } = {}) {
+    faireSilence();
     ficheOuverte = p;
-    ficheSilencieuse = silencieux;
     $("fiche-photo").replaceChildren();
     poserPhoto($("fiche-photo"), p);
     $("fiche-marque").replaceChildren(p.marque, icone("suite"));
@@ -743,7 +773,7 @@
   }
 
   $("fiche-ajouter").addEventListener("click", () => {
-    if (ajouterAuPanier(ficheOuverte, { silencieux: ficheSilencieuse, depuis: $("fiche-photo") }) && !ficheSilencieuse) rebond();
+    ajouterAuPanier(ficheOuverte, { silencieux: true, depuis: $("fiche-photo") });
     $("fiche-dialog").close();
   });
   $("fiche-fermer").addEventListener("click", () => $("fiche-dialog").close());
@@ -754,7 +784,7 @@
   /* ================= CATALOGUE ET MARQUES (SQL SEUL) ================= */
   const reponses = new Map(); /* pages déjà lues : revenir en arrière est immédiat */
   function lireCatalogue(filtres) {
-    const cle = new URLSearchParams(Object.entries(filtres).filter(([, v]) => v)).toString();
+    const cle = new URLSearchParams(Object.entries({ ...filtres, v: boutique?.version }).filter(([, v]) => v)).toString();
     if (!reponses.has(cle)) {
       if (reponses.size > 60) reponses.delete(reponses.keys().next().value);
       const demande = fetch(`/api/catalogue?${cle}`).then(async (res) => {
@@ -796,6 +826,7 @@
       }
       if (numero !== demande) return;
       surTotal(data.total);
+      if (!data.total && filtres.q && !filtres.univers && !filtres.marque) noterAbsent(filtres.q);
       if (!data.products.length) { message(txt("aucunArticle"), txt("effacerFiltres"), effacer); return; }
       grille.replaceChildren(...data.products.map((p) => carteProduit(p, { silencieux: true })));
       grille.parentElement.scrollTop = 0;
@@ -819,10 +850,11 @@
     grille: $("catalogue-grille"), pages: $("catalogue-pages"), effacer: () => majFiltres(filtresVides()),
     surTotal: (total) => { $("recherche-mots").placeholder = `${txt("chercher")} (${txt("articlesTrouves", { n: total.toLocaleString(LOCALES[langue]) })})`; }
   });
-  const UNIVERS = { tous: "catalogue", femme: ["solo_femme"], homme: ["solo_homme"], couple: ["duo_hetero"], hygiene: "flacon", ambiance: "bougie" };
+  const UNIVERS_ORIGINE = { tous: "catalogue", femme: ["solo_femme"], homme: ["solo_homme"], couple: ["duo_hetero"], hygiene: "flacon", ambiance: "bougie" };
+  let universAffiches = UNIVERS_ORIGINE;
 
   function afficherFiltres() {
-    $("univers").replaceChildren(...Object.entries(UNIVERS).map(([cle, dessin]) => {
+    $("univers").replaceChildren(...Object.entries(universAffiches).map(([cle, dessin]) => {
       const b = el("button", "univers-btn");
       if (Array.isArray(dessin)) b.innerHTML = ORNEMENTS.medaillon(dessin[0]);
       else if (ICONES[dessin]) b.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${ICONES[dessin]}</svg>`;
@@ -854,8 +886,7 @@
 
   /* Le vendeur se tait pendant la visite : la réaction en attente est abandonnée, le panier reste connu de lui. */
   function ouvrirCatalogue() {
-    annulerReaction();
-    noterPanierVu();
+    faireSilence();
     if (etat.aNavigue) return;
     etat.aNavigue = true;
     majFiltres(filtresVides());
@@ -911,6 +942,7 @@
     surTotal: (total) => { $("marque-total").textContent = txt("articlesTrouves", { n: total.toLocaleString(LOCALES[langue]) }); }
   });
   function ouvrirMarque(marque) {
+    faireSilence();
     $("marque-nom").textContent = marque;
     $("marque-total").textContent = "";
     $("marque-grille").replaceChildren();
@@ -920,7 +952,7 @@
     vitrine.filtrer({ marque });
   }
   $("marque-fermer").addEventListener("click", () => $("marque-dialog").close());
-  for (const id of ["marque-dialog", "marques-dialog"]) $(id).addEventListener("click", (e) => { if (e.target === $(id)) $(id).close(); });
+  for (const id of ["marque-dialog", "marques-dialog", "a2i-dialog"]) $(id).addEventListener("click", (e) => { if (e.target === $(id)) $(id).close(); });
 
   /* ================= COMPOSER UN PANIER ================= */
   const ETAPES = ["profil", "ambiance", "budget"];
@@ -1081,7 +1113,8 @@
     c.attente = false;
     if (data?.composition) {
       c.resultat = { ...data.composition, reply: data.reply };
-      data.composition.articles.forEach((p) => { etat.composes.add(p.sku_base); etat.proposes.add(p.sku_base); });
+      data.composition.articles.forEach((p) => { etat.composes.add(p.sku_base); etat.proposes.add(p.sku_base); etat.bilan.recommandes.add(p.sku_base); });
+      if (!remplace) noterDemande(c);
       if (!remplace && ongletCourant === "composer") { clinDoeilPrevu = true; parler(data.reply, data.audioBase64); }
     } else {
       c.resultat = null;
@@ -1111,7 +1144,7 @@
     chargerBande({ theme: "accueil" });
   }
   /* Borne au repos : la sélection d'accueil se renouvelle toutes les dix minutes */
-  setInterval(() => { if (!aDesTraces()) accueillirBande(); }, 600000);
+  setInterval(() => { if (!aDesTraces()) { chargerBoutique(); accueillirBande(); } }, 600000);
 
   /* ================= PANIER ================= */
   const nomsPanier = new Map(); /* un article retiré garde son nom pour la réaction du conseiller */
@@ -1125,6 +1158,7 @@
     }
     ligne.quantite = Math.min(p.stock, ligne.quantite + quantite);
     etat.panier.set(p.sku_base, ligne);
+    etat.bilan.ajoutes.add(p.sku_base);
     nomsPanier.set(p.sku_base, p.modele);
     afficherPanier();
     if (silencieux) etat.panierVu.set(p.sku_base, ligne.quantite);
@@ -1212,7 +1246,10 @@
     const prix = (centimes) => (centimes / 100).toFixed(2);
     const lignes = [...etat.panier.values()].map((l) =>
       `${l.quantite} x ${l.produit.sku_base} ${sansAccent(nomCourt(l.produit)).slice(0, 26).trim()} = ${prix(enCentimes(l.produit.prix_conseille_eur) * l.quantite)}`);
-    return QR.paginer("BON DE CAISSE", lignes.join("\n"), { pied: `TOTAL TTC = ${prix(totalPanier())} EUR` });
+    /* Coordonnées de la boutique en tête de la première page seulement : les suivantes restent aérées. */
+    const { enseigne, adresse, telephone } = boutique || {};
+    const entete = [enseigne, adresse, telephone && `Tel. ${telephone}`].filter(Boolean).map(sansAccent);
+    return QR.paginer("BON DE CAISSE", [...entete, ...(entete.length ? ["---"] : []), ...lignes].join("\n"), { pied: `TOTAL TTC = ${prix(totalPanier())} EUR` });
   }
 
   function afficherCompteur() {
@@ -1228,6 +1265,7 @@
     const pages = pagesBon();
     pageBon = Math.min(pageBon, pages.length - 1);
     QR.dessiner($("cart-qr"), pages[pageBon]);
+    etat.bilan.bon = true;
     const bouton = (nom, sens, label) => {
       const b = el("button", "icon-btn");
       b.append(icone(nom));
@@ -1388,8 +1426,11 @@
 
   /* ================= LETTRE À EMPORTER ================= */
   let qr = { titre: "", pages: [], aide: "", index: 0 };
-  function ouvrirQr(titre, pages, aide) {
-    qr = { titre, pages, aide, index: 0 };
+  /* autre : { libelle, ouvrir } = second format du même texte (lettre en ligne ou texte entier dans les QR codes) */
+  function ouvrirQr(titre, pages, aide, autre = null) {
+    qr = { titre, pages, aide, index: 0, autre };
+    $("qr-autre").classList.toggle("hidden", !autre);
+    if (autre) $("qr-autre").textContent = autre.libelle;
     afficherPageQr();
     if (!$("qr-dialog").open) $("qr-dialog").showModal();
   }
@@ -1404,6 +1445,16 @@
   $("qr-prev").addEventListener("click", () => { qr.index--; afficherPageQr(); });
   $("qr-next").addEventListener("click", () => { qr.index++; afficherPageQr(); });
   $("qr-close").addEventListener("click", () => $("qr-dialog").close());
+  $("qr-autre").addEventListener("click", () => qr.autre?.ouvrir());
+
+  /* L'intégralité du texte, sans réseau : pages numérotées d'environ 600 caractères. */
+  const pagesTexte = (texte) => QR.paginer(txt("mesScenarios").toUpperCase(), texte, { max: QR.OCTETS_TEXTE });
+  function ouvrirLettre(url, texte) {
+    ouvrirQr(txt("lettreTitre"), [url], txt("qrLettreAide"), {
+      libelle: txt("qrSansReseau"),
+      ouvrir: () => ouvrirQr(txt("mesScenarios"), pagesTexte(texte), txt("qrTexteAide"), { libelle: txt("qrEnLigne"), ouvrir: () => ouvrirLettre(url, texte) })
+    });
+  }
 
   /* Le serveur garde la lettre 30 jours et rend une adresse courte : le QR code reste aéré, le texte est intégral.
      Sans réseau, le texte complet part dans des QR codes numérotés. */
@@ -1427,11 +1478,11 @@
       etat.lettre = data.url;
       QR.dessiner($("lettre-qr"), data.url);
       choisirQr("caisse"); /* le bon reste en vue ; l'onglet « Ma lettre » apparaît à côté */
-      ouvrirQr(txt("lettreTitre"), [data.url], txt("qrLettreAide"));
+      ouvrirLettre(data.url, texte);
     } catch (err) {
       if (signal.aborted) return;
       console.warn("Lettre non mise en ligne :", err);
-      ouvrirQr(txt("mesScenarios"), QR.paginer(txt("mesScenarios").toUpperCase(), texte), txt("qrSecours"));
+      ouvrirQr(txt("mesScenarios"), pagesTexte(texte), txt("qrSecours"));
     } finally {
       bouton.disabled = false;
       $("toast").classList.remove("show");
@@ -1713,6 +1764,8 @@
 
   /* ================= CLIENT SUIVANT ET CONFIDENTIALITÉ ================= */
   function clientSuivant() {
+    envoyerBilan();
+    chargerBoutique();
     session.abort();
     session = new AbortController();
     annulerReaction();
@@ -1765,10 +1818,114 @@
     if (!$("idle-dialog").open) surveillerInactivite();
   }, { passive: true }));
 
+  /* ================= IDENTITÉ DE LA BOUTIQUE ================= */
+  /* Saisie dans l'administration. La dernière connue s'affiche tout de suite ; aucune donnée de client n'y figure. */
+  const BOUTIQUE_KEY = "personal_shopper_boutique_v1";
+  const TEXTES_ORIGINE = Object.fromEntries(Object.entries(TEXTES).map(([l, { accueil, titre, univers }]) => [l, { accueil, titre, univers }]));
+
+  function appliquerBoutique(b) {
+    if (JSON.stringify(b) === JSON.stringify(boutique)) return;
+    const surAccueil = $("speech-bubble").classList.contains("bienvenue");
+    boutique = b;
+    for (const l of Object.keys(TEXTES)) {
+      const perso = b.textes[l], origine = TEXTES_ORIGINE[l];
+      TEXTES[l].accueil = perso.accueil || origine.accueil;
+      TEXTES[l].titre = perso.role || origine.titre;
+      TEXTES[l].univers = b.univers ? { tous: origine.univers.tous, ...Object.fromEntries(b.univers.map((cle, i) => [cle, perso.univers[i]])) } : origine.univers;
+    }
+    universAffiches = b.univers ? { tous: "catalogue", ...Object.fromEntries(b.univers.map((cle) => [cle, UNIVERS_ORIGINE[cle] || "etiquette"])) } : UNIVERS_ORIGINE;
+    const actions = { "@test": () => ouvrirTest(), "@composer": () => ouvrirComposer() };
+    envies = b.envies ? b.envies.map((e) => ({ ...e, action: actions[e.message] })) : ENVIES_ORIGINE;
+
+    const avant = JSON.stringify(SPRITES);
+    for (const nom of Object.keys(SPRITES)) SPRITES[nom] = b.sprites[nom] || (b.sprites.repos ? b.sprites.repos : SPRITES_ORIGINE[nom]);
+    if (JSON.stringify(SPRITES) !== avant) {
+      spritesPrecharges = precharger();
+      if (!occupe && !image.classList.contains("speaking")) image.src = SPRITES.repos;
+    }
+    QR.choisirPortrait(b.sprites.repos);
+
+    $("enseigne-nom").textContent = b.enseigne;
+    $("enseigne-nom").classList.toggle("hidden", !b.enseigne);
+    const site = b.siteWeb.replace(/^https?:\/\/(www\.)?|\/$/g, "");
+    const infos = [b.adresse, b.telephone, b.horaires, site].filter(Boolean);
+    $("coordonnees").replaceChildren(...infos.map((i) => el("span", "", i)));
+    $("coordonnees").classList.toggle("hidden", !infos.length);
+    $("pied-boutique").textContent = [b.enseigne, b.telephone].filter(Boolean).join(" · ");
+    $("ticket-boutique").replaceChildren(...(b.enseigne ? [el("strong", "", b.enseigne)] : []), ...[b.adresse, b.telephone, b.horaires, site].filter(Boolean).map((i) => el("span", "", i)));
+    $("ticket-boutique").classList.toggle("hidden", !b.enseigne && !infos.length);
+    document.title = [b.enseigne, TEXTES.fr.titre].filter(Boolean).join(" — ");
+
+    appliquerLangue(langue);
+    if (surAccueil) ecrireBulle(txt("accueil"));
+  }
+
+  async function chargerBoutique() {
+    try {
+      const res = await fetch("/api/identite");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const b = await res.json();
+      appliquerBoutique(b);
+      try { localStorage.setItem(BOUTIQUE_KEY, JSON.stringify(b)); } catch { /* stockage bloqué */ }
+    } catch (err) {
+      console.warn("Identité de la boutique indisponible, dernière version conservée :", err);
+    }
+  }
+
+  /* ================= BILAN ANONYME DE LA VISITE ================= */
+  /* Envoyé une fois, quand l'écran s'efface : des choix et des références, jamais un message ni une dictée. */
+  function noterDemande({ profil, ambiance, budget }) {
+    if (profil) etat.bilan.profils.add(profil);
+    if (ambiance) etat.bilan.ambiances.add(ambiance);
+    const dernier = etat.bilan.budgets.at(-1);
+    if (budget && (dernier?.budget !== budget || dernier.profil !== (profil || ""))) etat.bilan.budgets.push({ profil: profil || "", budget });
+  }
+  /* « men », « meno », « menotte titane » : seule la recherche aboutie compte. */
+  function noterAbsent(q) {
+    const terme = q.trim().toLowerCase();
+    for (const t of etat.bilan.absents) if (terme.startsWith(t)) etat.bilan.absents.delete(t);
+    if (![...etat.bilan.absents].some((t) => t.startsWith(terme))) etat.bilan.absents.add(terme);
+  }
+  function envoyerBilan() {
+    if (!aDesTraces() || etat.bilan.envoye) return;
+    etat.bilan.envoye = true;
+    const { bilan: b, panier } = etat;
+    const corps = {
+      profils: [...b.profils], ambiances: [...b.ambiances], budgets: b.budgets.slice(-5), recommandes: [...b.recommandes].slice(-80),
+      ajoutes: [...b.ajoutes].slice(-50), absents: [...b.absents].slice(-8), bon: b.bon,
+      panier: [...panier.values()].map((l) => ({ sku_base: l.produit.sku_base, quantite: l.quantite }))
+    };
+    navigator.sendBeacon?.("/api/bilan", new Blob([JSON.stringify(corps)], { type: "application/json" }));
+  }
+  window.addEventListener("pagehide", envoyerBilan);
+
+  /* ================= SIGNATURE DES CONCEPTEURS ================= */
+  QR.signer($("a2i-qr-mini"));
+  document.querySelectorAll("[data-a2i]").forEach((lien) => lien.addEventListener("click", (e) => {
+    e.preventDefault(); /* quitter la page effacerait le panier du client */
+    QR.dessiner($("a2i-qr"), QR.ADRESSE_A2I, { centre: "a2i" });
+    $("a2i-dialog").showModal();
+  }));
+  $("a2i-ouvrir").addEventListener("click", () => {
+    $("a2i-page").src = "/a2i.html?borne=1";
+    $("a2i-page").classList.remove("hidden");
+    $("a2i-carte").classList.add("hidden");
+  });
+  $("a2i-fermer").addEventListener("click", () => $("a2i-dialog").close());
+  $("a2i-dialog").addEventListener("close", () => {
+    $("a2i-page").removeAttribute("src"); /* la mémoire de la tablette est rendue */
+    $("a2i-page").classList.add("hidden");
+    $("a2i-carte").classList.remove("hidden");
+  });
+
   /* ================= INITIALISATION ================= */
   document.querySelectorAll("[data-medaillon]").forEach((n) => { n.innerHTML = ORNEMENTS.medaillon(n.dataset.medaillon); });
-  appliquerLangue("fr");
+  let derniere = null;
+  try { derniere = JSON.parse(localStorage.getItem(BOUTIQUE_KEY)); } catch { /* absente ou illisible */ }
+  if (derniere?.textes?.fr && derniere.sprites) appliquerBoutique(derniere);
+  else appliquerLangue("fr");
   accueillirBande();
   parler(txt("accueil"));
   surveillerInactivite();
+  chargerBoutique();
 })();

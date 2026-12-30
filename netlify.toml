@@ -3,8 +3,15 @@
   functions = "netlify/functions"
 
 # Les routes /api/chat, /api/suggestions, /api/fiche, /api/inspirations, /api/catalogue,
-# /api/ecoute, /api/lettre, /api/admin-products et les lettres /s/<code> sont déclarées dans chaque fonction
+# /api/ecoute, /api/lettre, /api/identite, /api/bilan, /api/admin-products, /api/admin-pilotage, /api/admin-textes
+# et les lettres /s/<code> sont déclarées dans chaque fonction
 # (export const config), avec leur limite de débit.
+
+# Adresse en majuscules du QR code de signature : un QR tout en majuscules est bien moins dense, donc lisible en petit
+[[redirects]]
+  from = "/A2I"
+  to = "/a2i.html"
+  status = 200
 
 # Vignettes de la bande de suggestions, réduites par le CDN d'images de Netlify
 [images]

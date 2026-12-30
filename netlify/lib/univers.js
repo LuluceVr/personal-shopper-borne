@@ -1,4 +1,4 @@
-/* Les cinq univers du catalogue, définis par les rayons de la base (orthographe d'origine du fournisseur). */
+/* Les cinq univers d'origine du catalogue (l'administration peut en définir d'autres), définis par les rayons de la base (orthographe d'origine du fournisseur). */
 export const UNIVERS = {
   femme: [
     "SEXTOYS > Jouets pour femmes", "SEXTOYS > Vibrateurs", "SEXTOYS > Godes sans vibration",
@@ -28,7 +28,8 @@ export const UNIVERS = {
 /* « JEUX » ne doit reconnaître que le rayon, pas un mot au milieu d'un autre : on compare en respectant la casse. */
 export const dansRayons = (categorie, rayons) => rayons.some((r) => String(categorie || "").includes(r));
 
-export const universDe = (categorie) => Object.keys(UNIVERS).filter((u) => dansRayons(categorie, UNIVERS[u]));
+const ORIGINE = Object.entries(UNIVERS).map(([cle, rayons]) => ({ cle, rayons }));
+export const universDe = (categorie, univers = ORIGINE) => univers.filter((u) => dansRayons(categorie, u.rayons)).map((u) => u.cle);
 
 const citer = (motif) => `"${motif.replace(/["\\]/g, "\\$&")}"`;
 export const conditionRayons = (rayons) => `or(${rayons.map((r) => `categorie.like.${citer(`*${r}*`)}`).join(",")})`;

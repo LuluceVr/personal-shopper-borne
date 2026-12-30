@@ -4,115 +4,170 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Catalogue — Administration Personal Shopper</title>
-  <link rel="icon" href="data:," />
-  <style>
-    :root { --ink: #1d1530; --muted: #655d78; --line: #dfdae8; --bg: #f5f3f9; --brand: #4b2a86; --gold: #f5c542; --danger: #b3261e; --ok: #1c7a45; }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-    .hidden { display: none !important; }
-    :focus-visible { outline: 3px solid #a889e0; outline-offset: 1px; }
-    button, input, select, textarea { font: inherit; color: inherit; }
-    h1 { font-size: 1.3rem; } h2 { font-size: 1.15rem; }
-    .muted { color: var(--muted); }
-
-    .btn { min-height: 40px; padding: 8px 16px; border: 1px solid #c9c1d8; border-radius: 9px; background: #fff; font-weight: 600; cursor: pointer; white-space: nowrap; }
-    .btn:hover { background: #f1edf8; }
-    .btn-primary { background: var(--brand); border-color: var(--brand); color: #fff; }
-    .btn-primary:hover { background: #3b1f6d; }
-    .btn-danger { color: var(--danger); border-color: #e6b8b5; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    input, select, textarea { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid #c9c1d8; border-radius: 9px; background: #fff; }
-    label { display: block; font-weight: 600; font-size: 0.9rem; }
-    label input, label select, label textarea { margin-top: 4px; font-weight: 400; }
-
-    #login { max-width: 380px; margin: 14vh auto; padding: 28px; background: #fff; border: 1px solid var(--line); border-radius: 14px; display: grid; gap: 16px; }
-    .error { color: var(--danger); font-weight: 600; }
-
-    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 24px; background: var(--ink); color: #fff; }
-    header h1 { color: var(--gold); }
-    header .btn { background: transparent; color: #fff; border-color: #6d6285; }
-    main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 60px; }
-
-    .counts { display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 18px; }
-    .counts b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
-    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-    .toolbar input[type="search"] { flex: 1; min-width: 220px; width: auto; }
-    .check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
-    .check input { width: 18px; min-height: 18px; margin: 0; }
-
-    .table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
-    table { width: 100%; border-collapse: collapse; }
-    th { text-align: left; font-size: 0.82rem; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-    td { padding: 9px 12px; border-bottom: 1px solid #eeeaf4; vertical-align: middle; }
-    tbody tr:last-child td { border-bottom: none; }
-    td.name { min-width: 220px; overflow-wrap: anywhere; }
-    td.name button { border: none; background: none; text-align: left; cursor: pointer; font-weight: 600; }
-    td.name button:hover { text-decoration: underline; }
-    td.name small { display: block; color: var(--muted); }
-    .sku { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.88rem; white-space: nowrap; }
-    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .thumb { width: 48px; height: 48px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: #fff; display: block; }
-    .stock { display: flex; gap: 4px; align-items: center; }
-    .stock input { width: 68px; text-align: center; padding: 8px 4px; }
-    .stock .btn { padding: 0; width: 36px; min-height: 40px; }
-    .stock.empty-stock input { border-color: var(--danger); color: var(--danger); font-weight: 700; }
-    .stock.saved input { border-color: var(--ok); background: #eaf7ef; }
-    .empty { padding: 44px 20px; text-align: center; color: var(--muted); }
-    .pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
-    .pager div { display: flex; gap: 8px; }
-
-    dialog { margin: auto; width: min(94vw, 720px); max-height: 92vh; border: none; border-radius: 16px; padding: 24px; color: inherit; overflow-y: auto; }
-    dialog::backdrop { background: rgba(29, 21, 48, 0.55); }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0; }
-    .grid .wide { grid-column: 1 / -1; }
-    .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
-    .stack { display: grid; gap: 16px; margin: 16px 0; }
-    code { background: #efeaf7; padding: 1px 6px; border-radius: 5px; font-size: 0.86rem; overflow-wrap: anywhere; }
-    progress { width: 100%; height: 14px; accent-color: var(--brand); }
-    #import-log { max-height: 220px; overflow-y: auto; font-size: 0.9rem; padding-left: 20px; }
-    #import-log:empty { display: none; }
-    #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); padding: 12px 20px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s; max-width: 90vw; }
-    #toast.show { opacity: 1; }
-    #toast.bad { background: var(--danger); }
-    @media (max-width: 640px) { main { padding: 16px 12px 60px; } header { padding: 12px; } .grid { grid-template-columns: 1fr; } }
-  </style>
+  <title>Cockpit — Administration Personal Shopper</title>
+  <link rel="icon" href="images/a2i.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="admin.css" />
 </head>
 <body>
-  <form id="login">
-    <h1>Administration du catalogue</h1>
-    <label>Mot de passe
-      <input type="password" id="password" autocomplete="current-password" required />
-    </label>
-    <p class="error hidden" id="login-error" role="alert"></p>
-    <button class="btn btn-primary">Se connecter</button>
-  </form>
+  <div id="login">
+    <form id="login-form">
+      <h1>Administration de la borne</h1>
+      <label>Mot de passe
+        <input type="password" id="password" autocomplete="current-password" required />
+      </label>
+      <p class="error hidden" id="login-error" role="alert"></p>
+      <button class="btn btn-primary">Se connecter</button>
+    </form>
+    <a class="signature" href="/a2i.html" target="_blank" rel="noopener"><span>Designed &amp; powered by <img src="images/a2i-lettres.svg" alt="A²i" width="53" height="40" /></span><canvas data-a2i-qr aria-hidden="true"></canvas></a>
+  </div>
 
   <div id="app" class="hidden">
     <header>
-      <h1>Catalogue Personal Shopper</h1>
-      <button class="btn" id="logout">Se déconnecter</button>
+      <div class="tete">
+        <h1 id="titre-boutique">Personal Shopper</h1>
+        <a class="btn" href="/" target="_blank" rel="noopener">Voir la borne</a>
+        <button class="btn" id="logout">Se déconnecter</button>
+      </div>
+      <div class="onglets" role="tablist" aria-label="Sections de l'administration">
+        <button role="tab" id="onglet-pilotage" aria-controls="vue-pilotage">📊 Pilotage &amp; Statistiques</button>
+        <button role="tab" id="onglet-identite" aria-controls="vue-identite">🧠 Identité, Établissement &amp; Règles<span class="pastille hidden" id="a-valider"></span></button>
+        <button role="tab" id="onglet-catalogue" aria-controls="vue-catalogue">📦 Catalogue <span data-compte="products"></span></button>
+        <button role="tab" id="onglet-guides" aria-controls="vue-guides">📚 Guides Experts <span data-compte="guides_experts"></span></button>
+        <button role="tab" id="onglet-inspirations" aria-controls="vue-inspirations">💡 Inspirations <span data-compte="inspirations"></span></button>
+      </div>
     </header>
     <main>
-      <div class="counts" id="counts"></div>
-      <div class="toolbar">
-        <input type="search" id="search" placeholder="Rechercher un SKU, une marque ou un modèle" aria-label="Rechercher" />
-        <label class="check"><input type="checkbox" id="only-out" /> Ruptures de stock</label>
-        <button class="btn" id="open-import">Importer un CSV</button>
-        <button class="btn btn-primary" id="open-create">Ajouter un article</button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th></th><th>Article</th><th>SKU</th><th>Rayon</th><th class="num">Prix TTC</th><th>Stock</th><th></th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
-        <p class="empty hidden" id="empty"></p>
-      </div>
-      <div class="pager">
-        <span class="muted" id="page-info"></span>
-        <div><button class="btn" id="prev">← Précédent</button><button class="btn" id="next">Suivant →</button></div>
-      </div>
+      <section id="vue-pilotage" role="tabpanel" aria-labelledby="onglet-pilotage" class="hidden">
+        <div class="titre">
+          <p class="muted" id="stats-periode" role="status">Chargement…</p>
+          <div class="segments" role="group" aria-label="Période" id="stats-choix">
+            <button data-jours="7">7 jours</button><button data-jours="30" aria-pressed="true">30 jours</button><button data-jours="90">3 mois</button><button data-jours="365">12 mois</button>
+          </div>
+        </div>
+        <div id="stats"></div>
+      </section>
+
+      <section id="vue-identite" role="tabpanel" aria-labelledby="onglet-identite" class="hidden">
+        <p class="muted" id="identite-etat" role="status">Chargement…</p>
+        <div class="reglages hidden" id="reglages">
+          <nav class="sommaire" aria-label="Réglages"><a href="#etablissement">Établissement</a><a href="#conseiller">Conseiller</a><a href="#metier">Métier et accueil</a><a href="#regles">Règles métier</a></nav>
+          <div>
+            <form id="identite-form" novalidate>
+              <div class="partie" id="etablissement">
+                <h2>Établissement</h2>
+                <p class="muted">Ces coordonnées s'affichent sur la borne, sur le Bon de Caisse et dans son QR code. Un champ vide n'apparaît nulle part.</p>
+                <div class="grid">
+                  <label>Nom de la boutique<input name="enseigne" maxlength="60" /></label>
+                  <label>Téléphone<input name="telephone" maxlength="40" inputmode="tel" /></label>
+                  <label class="wide">Adresse<input name="adresse" maxlength="160" /></label>
+                  <label>Horaires<input name="horaires" maxlength="160" placeholder="Du lundi au samedi, 10 h – 20 h" /></label>
+                  <label>Site web<input name="siteWeb" maxlength="200" placeholder="www.exemple.fr" /></label>
+                  <label class="wide">Message d'accueil du conseiller<textarea name="messageAccueil" rows="3" maxlength="400"></textarea><span class="aide">Vide : le message d'origine. Il est traduit en anglais et en espagnol à l'enregistrement.</span></label>
+                </div>
+              </div>
+
+              <div class="partie" id="conseiller">
+                <h2>Conseiller</h2>
+                <p class="muted">Son rôle, sa façon de parler et son visage. Un champ vide garde le réglage indiqué en gris.</p>
+                <div class="grid">
+                  <label class="wide">Rôle affiché<input name="role" maxlength="80" /></label>
+                  <label class="wide">Ton et personnalité<textarea name="ton" rows="3" maxlength="600"></textarea></label>
+                  <label>Modèle de langage (OpenRouter)<input name="modeleLlm" list="modeles" maxlength="100" autocomplete="off" spellcheck="false" /><span class="aide"><span id="modele-prix">Seuls les modèles capables de réponse structurée sont proposés.</span></span></label>
+                  <div><label for="voix">Voix (OpenAI)</label><div class="avec-bouton"><select name="voix" id="voix"></select><button type="button" class="btn" id="ecouter">Écouter</button></div></div>
+                </div>
+                <datalist id="modeles"></datalist>
+                <h3>Images du conseiller</h3>
+                <p class="aide">Adresse https:// d'une image carrée à fond transparent. L'image au repos remplace aussi le portrait des QR codes, et les poses laissées vides.</p>
+                <div class="visages" id="visages"></div>
+              </div>
+
+              <div class="partie" id="metier">
+                <h2>Métier et accueil</h2>
+                <p class="muted">Ce que vend la boutique et ce que la borne propose en premier.</p>
+                <div class="choix" role="radiogroup" aria-label="Métier">
+                  <label><input type="radio" name="metier" value="origine" /><span>Love shop<small>Les réglages d'origine : compatibilités, précautions et Test Solo/Duo.</small></span></label>
+                  <label><input type="radio" name="metier" value="autre" /><span>Autre métier<small>Le conseiller oublie le love shop et suit la description et les rayons ci-dessous.</small></span></label>
+                </div>
+                <div class="grid"><label class="wide">Le métier, avec vos mots<textarea name="contexteMetier" rows="5" maxlength="3000"></textarea><span class="aide">Ce que vous vendez, à qui, les questions à poser avant de conseiller, les erreurs à éviter.</span></label></div>
+                <div id="bloc-rayons">
+                  <h3>Rayons connus du conseiller</h3>
+                  <p class="aide">Il choisit parmi eux pour comprendre une demande. Au moins un rayon décrit est nécessaire.</p>
+                  <div class="lignes" id="rayons-ia"></div>
+                  <div class="suite"><button type="button" class="btn btn-petit" id="ajouter-rayon">Ajouter un rayon</button></div>
+                </div>
+                <h3>Univers du Catalogue</h3>
+                <p class="aide" id="univers-aide"></p>
+                <div class="lignes" id="univers"></div>
+                <div class="suite" id="univers-actions"></div>
+                <datalist id="rayons-catalogue"></datalist>
+                <h3>Raccourcis de l'accueil</h3>
+                <p class="aide" id="envies-aide"></p>
+                <div class="lignes" id="envies"></div>
+                <div class="suite" id="envies-actions"></div>
+              </div>
+            </form>
+
+            <div class="partie" id="regles">
+              <h2>Règles métier</h2>
+              <p class="muted">Seules les règles que vous avez validées sont transmises au conseiller. Une règle éphémère s'arrête d'elle-même le soir de sa date de fin, heure de Paris.</p>
+              <div class="suite"><button class="btn btn-primary" id="regle-ajouter">Ajouter une règle</button></div>
+              <form class="idees" id="idees"><input id="idees-demande" maxlength="400" placeholder="Facultatif : préparer la Saint-Valentin, écouler les huiles de massage…" aria-label="Souhait pour les suggestions de l'IA" /><button class="btn" id="idees-lancer">Demander 3 idées à l'IA</button></form>
+              <div id="liste-regles"></div>
+            </div>
+          </div>
+        </div>
+        <div id="barre" class="hidden"><span>Modifications non enregistrées</span><button class="btn" id="identite-annuler">Annuler</button><button class="btn btn-primary" id="identite-enregistrer">Enregistrer</button></div>
+      </section>
+
+      <section id="vue-catalogue" role="tabpanel" aria-labelledby="onglet-catalogue" class="hidden">
+        <div class="toolbar">
+          <input type="search" id="search" placeholder="Rechercher un SKU, une marque ou un modèle" aria-label="Rechercher" />
+          <label class="check"><input type="checkbox" id="only-out" /> Ruptures de stock</label>
+          <button class="btn" id="open-import">Importer un CSV</button>
+          <button class="btn btn-primary" id="open-create">Ajouter un article</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th></th><th>Article</th><th>SKU</th><th>Rayon</th><th class="num">Prix TTC</th><th>Stock</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <p class="empty hidden" id="empty"></p>
+        </div>
+        <div class="pager">
+          <span class="muted" id="page-info"></span>
+          <div><button class="btn" id="prev">← Précédent</button><button class="btn" id="next">Suivant →</button></div>
+        </div>
+      </section>
+
+      <section id="vue-guides" role="tabpanel" aria-labelledby="onglet-guides" class="hidden">
+        <div class="titre"><p class="muted">Les fiches de savoir que le conseiller consulte avant de répondre.</p></div>
+        <div class="toolbar">
+          <input type="search" data-recherche placeholder="Rechercher un titre, un thème ou un mot" aria-label="Rechercher un titre, un thème ou un mot" />
+          <button class="btn" data-importer>Importer un CSV</button>
+          <button class="btn btn-primary" data-ajouter>Ajouter un guide</button>
+        </div>
+        <div class="table-wrap">
+          <table><thead><tr><th>Guide</th><th>Contenu</th><th></th></tr></thead><tbody></tbody></table>
+          <p class="empty hidden" data-vide></p>
+        </div>
+        <div class="pager"><span class="muted" data-info></span><div><button class="btn" data-prec>← Précédent</button><button class="btn" data-suiv>Suivant →</button></div></div>
+      </section>
+
+      <section id="vue-inspirations" role="tabpanel" aria-labelledby="onglet-inspirations" class="hidden">
+        <div class="titre"><p class="muted">Les idées piochées par le Test Solo/Duo, du niveau 1 (doux) au niveau 5 (audacieux).</p></div>
+        <div class="toolbar">
+          <input type="search" data-recherche placeholder="Rechercher un mot" aria-label="Rechercher un mot" />
+          <button class="btn" data-importer>Importer un CSV</button>
+          <button class="btn btn-primary" data-ajouter>Ajouter une inspiration</button>
+        </div>
+        <div class="table-wrap">
+          <table><thead><tr><th>Mode</th><th class="num">Niveau</th><th>Texte</th><th></th></tr></thead><tbody></tbody></table>
+          <p class="empty hidden" data-vide></p>
+        </div>
+        <div class="pager"><span class="muted" data-info></span><div><button class="btn" data-prec>← Précédent</button><button class="btn" data-suiv>Suivant →</button></div></div>
+      </section>
     </main>
+    <a class="signature" href="/a2i.html" target="_blank" rel="noopener"><span>Designed &amp; powered by <img src="images/a2i-lettres.svg" alt="A²i" width="53" height="40" /></span><canvas data-a2i-qr aria-hidden="true"></canvas></a>
   </div>
 
   <dialog id="edit-dialog" aria-labelledby="edit-title">
@@ -153,7 +208,49 @@
   </dialog>
 
   <div id="toast" role="status"></div>
+
+  <dialog id="regle-dialog" aria-labelledby="regle-titre">
+    <form id="regle-form">
+      <h2 id="regle-titre"></h2>
+      <div class="choix" role="radiogroup" aria-label="Durée">
+        <label><input type="radio" name="type" value="permanente" /><span>Permanente<small>Toujours suivie, tant qu'elle est active.</small></span></label>
+        <label><input type="radio" name="type" value="ephemere" /><span>Éphémère<small>Un événement, entre deux dates.</small></span></label>
+      </div>
+      <div class="grid">
+        <label class="wide">Titre<input name="titre" maxlength="80" required /></label>
+        <label class="wide">Consigne donnée au conseiller<textarea name="contenu" rows="5" maxlength="600" required></textarea><span class="aide">Écrivez comme à un vendeur : ce qu'il met en avant, demande ou explique. Il n'annonce jamais un montant qui ne vient pas du catalogue.</span></label>
+        <label data-dates>Du<input type="date" name="dateDebut" /></label>
+        <label data-dates>Au (inclus)<input type="date" name="dateFin" /></label>
+      </div>
+      <p class="error hidden" id="regle-erreur" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close style="margin-right: auto">Annuler</button>
+        <button class="btn" value="en_attente_validation">Garder en attente</button>
+        <button class="btn btn-primary" value="actif">Valider la règle</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="texte-dialog" aria-labelledby="texte-titre">
+    <form id="texte-form">
+      <h2 id="texte-titre"></h2>
+      <div class="grid" id="texte-champs"></div>
+      <p class="error hidden" id="texte-erreur" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="btn btn-danger" id="texte-supprimer" style="margin-right: auto">Supprimer</button>
+        <button type="button" class="btn" data-close>Annuler</button>
+        <button class="btn btn-primary" id="texte-enregistrer">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="csv.js"></script>
+  <script src="textes.js"></script>
+  <script src="vendor/qrcode-generator-2.0.4.js"></script>
+  <script src="qr.js"></script>
   <script src="admin.js"></script>
+  <script src="admin-stats.js"></script>
+  <script src="admin-identite.js"></script>
+  <script src="admin-textes.js"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+/* Cockpit : session, onglets et catalogue. Les autres onglets (admin-*.js) s'inscrivent dans ADMIN.vues. */
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -53,10 +54,10 @@
     $(id).classList.toggle("hidden", !message);
   }
 
-  async function api(methode, params = "", corps) {
+  async function appeler(chemin, methode = "GET", corps) {
     let res;
     try {
-      res = await fetch(API + params, {
+      res = await fetch(chemin, {
         method: methode,
         headers: { "Content-Type": "application/json", ...(jeton && { Authorization: `Bearer ${jeton}` }) },
         body: corps && JSON.stringify(corps)
@@ -71,6 +72,9 @@
     }
     return data;
   }
+  const api = (methode, params = "", corps) => appeler(API + params, methode, corps);
+
+  const ADMIN = window.ADMIN = { $, el, euros, toast, erreurDans, appeler, vues: {}, ouvrirOnglet, compter, ouvrirImport, voirAuCatalogue };
 
   /* ================= SESSION ================= */
   function afficherApp(connecte) {
@@ -86,19 +90,56 @@
     $("password").focus();
   }
   $("logout").addEventListener("click", deconnecter);
-  $("login").addEventListener("submit", async (e) => {
+  $("login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     erreurDans("login-error");
     try {
       jeton = (await api("POST", "", { action: "login", password: $("password").value })).token;
       sessionStorage.setItem(JETON, jeton);
       $("password").value = "";
-      afficherApp(true);
-      rafraichir();
+      entrer();
     } catch (err) {
       erreurDans("login-error", err.message);
     }
   });
+
+  /* ================= ONGLETS ================= */
+  const ONGLETS = ["pilotage", "identite", "catalogue", "guides", "inspirations"];
+  let onglet = null;
+  function ouvrirOnglet(nom) {
+    onglet = ONGLETS.includes(nom) ? nom : ONGLETS[0];
+    for (const o of ONGLETS) {
+      const actif = o === onglet;
+      $(`vue-${o}`).classList.toggle("hidden", !actif);
+      $(`onglet-${o}`).setAttribute("aria-selected", String(actif));
+      $(`onglet-${o}`).tabIndex = actif ? 0 : -1;
+    }
+    $(`onglet-${onglet}`).scrollIntoView({ block: "nearest", inline: "nearest" });
+    history.replaceState(null, "", `#${onglet}`);
+    ADMIN.vues[onglet].ouvrir();
+  }
+  ONGLETS.forEach((nom, i) => {
+    $(`onglet-${nom}`).addEventListener("click", () => ouvrirOnglet(nom));
+    $(`onglet-${nom}`).addEventListener("keydown", (e) => {
+      const pas = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!pas) return;
+      const voisin = ONGLETS[(i + pas + ONGLETS.length) % ONGLETS.length];
+      ouvrirOnglet(voisin);
+      $(`onglet-${voisin}`).focus();
+    });
+  });
+  function entrer() {
+    afficherApp(true);
+    compter();
+    if (onglet !== "identite") ADMIN.vues.identite.annoncer();
+    ouvrirOnglet(onglet || location.hash.slice(1));
+  }
+  function voirAuCatalogue(terme, rupture) {
+    $("search").value = terme;
+    $("only-out").checked = rupture;
+    page = 1;
+    ouvrirOnglet("catalogue");
+  }
 
   /* ================= LISTE ================= */
   let requete = 0;
@@ -127,14 +168,11 @@
   async function compter() {
     try {
       const { stats } = await api("GET", "?stats");
-      $("counts").replaceChildren(...[["products", "articles"], ["guides_experts", "guides experts"], ["inspirations", "inspirations"]].map(([cle, nom]) => {
-        const s = el("span");
-        s.append(el("b", "", stats[cle].toLocaleString("fr-FR")), ` ${nom}`);
-        return s;
-      }));
+      document.querySelectorAll("[data-compte]").forEach((s) => { s.textContent = `(${stats[s.dataset.compte].toLocaleString("fr-FR")})`; });
     } catch { /* la liste affiche déjà l'erreur */ }
   }
-  const rafraichir = () => Promise.all([charger(), compter()]);
+  ADMIN.vues.catalogue = { ouvrir: charger };
+  const rafraichir = () => Promise.all([ADMIN.vues[onglet].ouvrir(), compter()]);
 
   function ligneArticle(p) {
     const tr = el("tr");
@@ -331,16 +369,19 @@
     if (jeton) rafraichir();
   }
 
-  $("open-import").addEventListener("click", () => {
+  function ouvrirImport(type) {
+    $("import-type").value = type;
     $("import-files").value = "";
     preparerImport();
     $("import-dialog").showModal();
-  });
+  }
+  $("open-import").addEventListener("click", () => ouvrirImport("products"));
   $("import-type").addEventListener("change", preparerImport);
   $("import-files").addEventListener("change", preparerImport);
   $("import-start").addEventListener("click", lancerImport);
   $("import-dialog").addEventListener("cancel", (e) => { if (importEnCours) e.preventDefault(); });
   window.addEventListener("beforeunload", (e) => { if (importEnCours) e.preventDefault(); });
 
-  if (jeton) { afficherApp(true); rafraichir(); }
+  document.querySelectorAll("[data-a2i-qr]").forEach((c) => QR.signer(c));
+  document.addEventListener("DOMContentLoaded", () => { if (jeton) entrer(); });
 })();

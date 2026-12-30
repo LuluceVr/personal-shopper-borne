@@ -11,6 +11,7 @@ Borne tactile de magasin (1280×800) hébergée sur Netlify, avec un catalogue S
 | `public/admin.html`, `public/admin.css`, `public/admin.js`, `public/csv.js` | Cockpit : session, onglets, catalogue et imports CSV |
 | `public/admin-stats.js`, `public/admin-identite.js`, `public/admin-textes.js` | Onglets Pilotage, Identité et règles, Guides et Inspirations |
 | `public/a2i.html`, `public/a2i.css`, `public/a2i.js` | Page vitrine du studio A²i et sa demande de démonstration (Netlify Forms, `demonstration-a2i`) |
+| `public/a2i-textes.js`, `public/images/metiers/` | Textes de la page vitrine (français, anglais, espagnol) et portraits des essayages : `<métier>-<style>.webp`, plus une planche de vignettes par métier, dans l'ordre des textes |
 | `public/textes.js` | Textes de l'écran en français, anglais et espagnol (drapeaux) |
 | `netlify/functions/chat.js` | Conseil IA, réaction aux gestes dans le panier, garde-fous et voix |
 | `netlify/functions/fiche.js` | Texte improvisé de la fiche d'un article |

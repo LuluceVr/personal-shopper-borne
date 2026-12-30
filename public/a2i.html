@@ -10,109 +10,124 @@
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#120b2a" />
   <link rel="icon" href="images/a2i.svg" type="image/svg+xml" />
+  <link rel="alternate" hreflang="fr" href="/a2i?lang=fr" />
+  <link rel="alternate" hreflang="en" href="/a2i?lang=en" />
+  <link rel="alternate" hreflang="es" href="/a2i?lang=es" />
+  <link rel="alternate" hreflang="x-default" href="/a2i" />
   <link rel="preload" href="fonts/lora.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="a2i.css" />
 </head>
 <body>
-  <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs>
-    <linearGradient id="or" gradientUnits="userSpaceOnUse" x1="20" y1="10" x2="300" y2="250"><stop offset="0" stop-color="#ffecb3" /><stop offset=".5" stop-color="#dcae52" /><stop offset="1" stop-color="#b98436" /></linearGradient>
-  </defs></svg>
-
   <header class="tete">
-    <a href="#haut" aria-label="A²i, haut de page"><img src="images/a2i-lettres.svg" alt="A²i" width="66" height="60" /></a>
-    <nav aria-label="Sections"><a href="#conseillers">Nos conseillers</a><a href="#pilotage">Vous gardez la main</a><a class="bouton" href="#contact">Demander une démonstration</a></nav>
+    <a href="#haut" data-t-label="hautDePage" aria-label="A²i, haut de page"><img src="images/a2i-lettres.svg" alt="A²i" width="66" height="60" /></a>
+    <nav data-t-label="sections" aria-label="Sections"><a href="#conseillers" data-t="navConseillers">Nos conseillers</a><a href="#pilotage" data-t="navPilotage">Vous gardez la main</a>
+      <div class="drapeaux" id="drapeaux" role="group" data-t-label="choixLangue" aria-label="Langue de la page">
+        <button type="button" data-langue="fr" lang="fr" aria-label="Français" aria-pressed="true"><svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#fff" d="M0 0h60v40H0z"/><path fill="#1f3a93" d="M0 0h20v40H0z"/><path fill="#e1343f" d="M40 0h20v40H40z"/></svg></button>
+        <button type="button" data-langue="en" lang="en" aria-label="English" aria-pressed="false"><svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#1f3a7a" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="m0 0 60 40M60 0 0 40"/><path stroke="#cf2438" stroke-width="3" d="m0 0 60 40M60 0 0 40"/><path stroke="#fff" stroke-width="13" d="M30 0v40M0 20h60"/><path stroke="#cf2438" stroke-width="8" d="M30 0v40M0 20h60"/></svg></button>
+        <button type="button" data-langue="es" lang="es" aria-label="Español" aria-pressed="false"><svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#c3202f" d="M0 0h60v40H0z"/><path fill="#fbc531" d="M0 10h60v20H0z"/></svg></button>
+      </div>
+      <a class="bouton" href="#contact" data-t="demander">Demander une démonstration</a></nav>
   </header>
 
   <main id="haut">
     <section class="ouverture">
       <div class="ouverture-texte">
-        <h1>Un vendeur qui connaît tout le magasin, et qui a le temps.</h1>
-        <p>A²i conçoit des agents IA et des bornes interactives sur mesure pour le commerce. Vos clients posent leur question à voix haute ou au clavier ; ils repartent avec un conseil, et le bon article.</p>
-        <a class="bouton plein" href="#contact">Demander une démonstration</a>
+        <h1 data-t="titre">Un vendeur qui connaît tout le magasin, et qui a le temps.</h1>
+        <p data-t="intro">A²i conçoit des agents IA et des bornes interactives sur mesure pour le commerce. Vos clients posent leur question à voix haute ou au clavier ; ils repartent avec un conseil, et le bon article.</p>
+        <a class="bouton plein" href="#contact" data-t="demander">Demander une démonstration</a>
       </div>
       <figure class="astre">
         <img class="astrolabe" src="images/astrolabe.svg" alt="" />
-        <img class="visage" src="images/professeur-repos.webp" alt="Un de nos conseillers : un professeur au turban bleu et or, lunettes rondes et sourire en coin" width="640" height="640" />
+        <img class="visage" src="images/professeur-repos.webp" data-t-alt="professeur" alt="Un de nos conseillers : un professeur au turban bleu et or, lunettes rondes et sourire en coin" width="640" height="640" />
       </figure>
     </section>
 
     <section class="conseillers" id="conseillers">
-      <h2>Un conseiller par métier</h2>
+      <h2 data-t="metiersTitre">Un conseiller par métier</h2>
 
       <article class="vedette">
         <div>
-          <h3>Conseiller en vente &amp; Personal Shopper</h3>
-          <p>Il cherche par le sens dans tout votre catalogue, pas seulement par mot-clé. Il compose un panier au plus près du budget sans jamais le dépasser, puis le remet au client dans un QR code à présenter en caisse.</p>
-          <ul><li>Catalogue vectoriel, limité aux articles en stock</li><li>Paniers calculés par le serveur, au centime près</li><li>Bon de caisse et conseils à emporter par QR code</li></ul>
+          <h3 data-t="venteTitre">Conseiller en vente &amp; Personal Shopper</h3>
+          <p data-t="venteTexte">Il cherche par le sens dans tout votre catalogue, pas seulement par mot-clé. Il compose un panier au plus près du budget sans jamais le dépasser, puis le remet au client dans un QR code à présenter en caisse.</p>
+          <ul><li data-t="vente1">Catalogue vectoriel, limité aux articles en stock</li><li data-t="vente2">Paniers calculés par le serveur, au centime près</li><li data-t="vente3">Bon de caisse et conseils à emporter par QR code</li></ul>
         </div>
-        <div class="scene" aria-label="Exemple de dialogue">
-          <p class="legende">Exemple dans une boutique de thé</p>
-          <p class="dit client">Un cadeau pour ma sœur, elle aime les thés fumés. 60 € maximum.</p>
-          <p class="dit agent">J'ai composé un coffret : un lapsang souchong, une tasse en grès et un infuseur. Il reste 3,50 € sur votre budget.</p>
-          <div class="panier"><div><span>Panier composé</span><strong>56,50 €</strong><i><b></b></i></div><canvas id="qr-exemple" role="img" aria-label="QR code vers cette page"></canvas></div>
+        <div class="scene" role="group" data-t-label="dialogue" aria-label="Exemple de dialogue">
+          <p class="legende" data-t="exemple">Exemple dans une boutique de thé</p>
+          <p class="dit client" data-t="exempleClient">Un cadeau pour ma sœur, elle aime les thés fumés. 60 € maximum.</p>
+          <p class="dit agent" data-t="exempleAgent">J'ai composé un coffret : un lapsang souchong, une tasse en grès et un infuseur. Il reste 3,50 € sur votre budget.</p>
+          <div class="panier"><div><span data-t="exemplePanier">Panier composé</span><strong data-t="exempleTotal">56,50 €</strong><i><b></b></i></div><canvas id="qr-exemple" role="img" data-t-label="qrAide" aria-label="QR code vers cette page"></canvas></div>
         </div>
       </article>
 
       <article class="metier">
-        <svg viewBox="0 0 320 240" aria-hidden="true"><g class="fin"><path d="M160 14v212M84 92h152M92 128h136M108 164h104"/><circle cx="160" cy="118" r="104"/></g><path d="M112 96c-4 62 18 104 48 104s52-42 48-104"/><path d="M104 118C84 60 116 26 162 28c50 2 74 40 52 92-6-28-22-44-44-52-22 18-44 24-60 26-4 6-6 14-6 24Z" class="plein"/><path d="M124 40c-10 14-16 30-16 48M146 34c-14 14-22 32-24 54M172 34c-4 14-14 26-28 36M196 46c-4 8-12 16-22 22"/><path d="M134 116h16M170 116h16M160 122v22l-7 4M144 170c10 8 22 8 32 0"/></svg>
-        <div><h3>Coiffure &amp; visagisme</h3><p>Le conseiller lit la forme du visage, explique ce qui l'équilibre, puis simule coupes et couleurs avant le premier coup de ciseaux.</p></div>
+        <div class="scenes"><div class="essai" data-essai="optique"><figure><div class="miroir"><img src="images/metiers/optique-papillon.webp" alt="Papillon noire" width="800" height="1001" loading="lazy" /></div></figure></div></div>
+        <div class="propos"><h3 data-t="optiqueTitre">Optique &amp; lunetterie</h3><p class="accroche" data-t="optiqueAccroche">Dix montures essayées avant d'ouvrir une seule vitrine.</p><p data-t="optiqueTexte">Il repère la forme du visage et propose des montures qui lui vont, en expliquant pourquoi. L'opticien garde le dernier mot sur la correction et l'ajustage.</p><a class="bouton" href="#contact" data-projet="Optique &amp; lunetterie" data-t="optiqueBouton">Une borne dans mon magasin d'optique</a></div>
       </article>
 
-      <article class="metier inverse">
-        <svg viewBox="0 0 320 240" aria-hidden="true"><g class="fin"><path d="M20 78h280M20 152h280M160 20v200"/><circle cx="94" cy="114" r="66"/><circle cx="226" cy="114" r="66"/></g><path class="plein" d="M42 96c6-24 28-28 54-28 28 0 46 6 48 28 2 30-16 54-50 54-32 0-54-22-52-54ZM278 96c-6-24-28-28-54-28-28 0-46 6-48 28-2 30 16 54 50 54 32 0 54-22 52-54Z"/><path d="M144 92c8-8 24-8 32 0M42 88 22 80M278 88l20-8M64 118l26-32M196 124l30-36"/></svg>
-        <div><h3>Optique &amp; lunetterie</h3><p>Il repère la forme du visage et propose des montures qui lui vont, en expliquant pourquoi. L'opticien garde le dernier mot sur la correction et l'ajustage.</p></div>
+      <article class="metier double">
+        <div class="scenes"><div class="essai" data-essai="coiffure"><figure><div class="miroir"><img src="images/metiers/coiffure-naturel.webp" alt="Au naturel" width="800" height="1001" loading="lazy" /></div></figure></div>
+          <div class="essai" data-essai="barbe"><figure><div class="miroir"><img src="images/metiers/barbe-rase.webp" alt="Rasé de près" width="800" height="1001" loading="lazy" /></div></figure></div></div>
+        <div class="propos"><h3 data-t="coiffureTitre">Coiffure, barbe &amp; visagisme</h3><p class="accroche" data-t="coiffureAccroche">On ose le cuivré ou la moustache quand on s'est déjà vu avec.</p><p data-t="coiffureTexte">Le conseiller lit la forme du visage, explique ce qui l'équilibre, puis simule coupes, couleurs et barbes avant le premier coup de ciseaux.</p><a class="bouton" href="#contact" data-projet="Coiffure, barbe &amp; visagisme" data-t="coiffureBouton">Une borne dans mon salon</a></div>
       </article>
 
       <article class="metier">
-        <svg viewBox="0 0 320 240" aria-hidden="true"><g class="fin"><rect x="92" y="12" width="136" height="216" rx="16"/><path d="M92 40h136M92 200h136"/></g><path d="M160 62c0-14 16-12 14-24-2-10-18-10-20 0"/><path class="plein" d="M160 62 116 86l8 22 14-6-14 86h72l-14-86 14 6 8-22-44-24Z"/><path d="M138 102c14 8 30 8 44 0M146 120l-8 60M174 120l8 60M160 122v60"/></svg>
-        <div><h3>Mode &amp; prêt-à-porter</h3><p>Un selfie pris en boutique, et le client se voit dans la collection. Il compare les tenues sans passer dix fois par la cabine.</p></div>
+        <div class="scenes"><div class="essai" data-essai="mode"><figure><div class="miroir"><img src="images/metiers/mode-jean.webp" alt="Jean et t-shirt" width="800" height="1001" loading="lazy" /></div></figure></div></div>
+        <div class="propos"><h3 data-t="modeTitre">Mode &amp; prêt-à-porter</h3><p class="accroche" data-t="modeAccroche">Toute la collection sur soi, sans faire la queue à la cabine.</p><p data-t="modeTexte">Un selfie pris en boutique, et le client se voit dans la collection. Il compare les tenues sans passer dix fois par la cabine.</p><a class="bouton" href="#contact" data-projet="Mode &amp; prêt-à-porter" data-t="modeBouton">Une borne dans ma boutique</a></div>
       </article>
 
       <article class="metier inverse">
-        <svg viewBox="0 0 320 240" aria-hidden="true"><g class="fin"><circle cx="160" cy="126" r="98"/><circle cx="160" cy="126" r="60"/></g><circle cx="160" cy="126" r="86"/><path d="M160 40v172M74 126h172M99 65l122 122M221 65 99 187"/><path class="plein" d="M160 126V40a86 86 0 0 1 61 25ZM160 126h86a86 86 0 0 1-25 61ZM160 126v86a86 86 0 0 1-61-25ZM160 126H74a86 86 0 0 1 25-61Z"/><path class="astral" d="m160 100 6 20 20 6-20 6-6 20-6-20-20-6 20-6Z"/><path class="astral" d="m160 12 12 26h-24Z"/></svg>
-        <div><h3>Animations &amp; jeux sur mesure</h3><p>Roue, quiz ou chasse au trésor aux couleurs de votre enseigne, pour une ouverture, une saison ou un lancement.</p></div>
+        <div class="scenes"><div class="essai" data-essai="jeux"><figure><div class="miroir"><img src="images/metiers/jeux-roue.webp" alt="La roue" width="800" height="1001" loading="lazy" /></div></figure></div></div>
+        <div class="propos"><h3 data-t="jeuxTitre">Animations &amp; jeux sur mesure</h3><p class="accroche" data-t="jeuxAccroche">Une vitrine se regarde. Une borne, on entre pour y jouer.</p><p data-t="jeuxTexte">Roue, quiz ou chasse au trésor aux couleurs de votre enseigne, pour une ouverture, une saison ou un lancement.</p><a class="bouton" href="#contact" data-projet="Animations &amp; jeux sur mesure" data-t="jeuxBouton">Un jeu pour mon enseigne</a></div>
       </article>
+
+      <p class="note" data-t="noteImages">Personnes fictives : ces images d'illustration ont été créées par IA.</p>
     </section>
 
     <section class="pilotage" id="pilotage">
-      <div><h2>Vous gardez la main</h2><p>Le même conseiller change de métier sans une ligne de code. Tout se règle depuis une page d'administration, et rien ne s'applique sans votre accord.</p></div>
+      <div><h2 data-t="navPilotage">Vous gardez la main</h2><p data-t="pilotageTexte">Le même conseiller change de métier sans une ligne de code. Tout se règle depuis une page d'administration, et rien ne s'applique sans votre accord.</p></div>
       <dl>
-        <div><dt>Son identité</dt><dd>Nom de l'enseigne, rôle, ton, voix et visage du conseiller.</dd></div>
-        <div><dt>Vos règles</dt><dd>Permanentes ou limitées à une saison. L'IA peut en suggérer ; vous seul les validez.</dd></div>
-        <div><dt>Vos chiffres</dt><dd>Visites, paniers moyens, articles demandés mais absents du rayon. Des compteurs anonymes, sans fiche client.</dd></div>
+        <div><dt data-t="identite">Son identité</dt><dd data-t="identiteTexte">Nom de l'enseigne, rôle, ton, voix et visage du conseiller.</dd></div>
+        <div><dt data-t="regles">Vos règles</dt><dd data-t="reglesTexte">Permanentes ou limitées à une saison. L'IA peut en suggérer ; vous seul les validez.</dd></div>
+        <div><dt data-t="chiffres">Vos chiffres</dt><dd data-t="chiffresTexte">Visites, paniers moyens, articles demandés mais absents du rayon. Des compteurs anonymes, sans fiche client.</dd></div>
       </dl>
     </section>
 
     <section class="contact" id="contact">
       <div>
-        <h2>Parlons de votre boutique</h2>
-        <p>Dites-nous ce que vos clients demandent le plus souvent. Nous préparons une démonstration avec vos propres articles.</p>
+        <h2 data-t="contactTitre">Parlons de votre boutique</h2>
+        <p data-t="contactTexte">Dites-nous ce que vos clients demandent le plus souvent. Nous préparons une démonstration avec vos propres articles.</p>
         <img src="images/a2i.svg" alt="" width="180" height="180" />
       </div>
       <form name="demonstration-a2i" method="POST" action="/a2i" data-netlify="true" netlify-honeypot="site-perso" id="formulaire">
         <input type="hidden" name="subject" value="A²i : demande de démonstration (%{submissionId})" />
+        <input type="hidden" name="langue" value="fr" id="langue-demande" />
         <p class="piege"><label>Ne pas remplir <input name="site-perso" tabindex="-1" autocomplete="off" /></label></p>
-        <label>Votre nom<input type="text" name="nom" autocomplete="name" maxlength="100" required /></label>
-        <label>Votre commerce<input type="text" name="commerce" autocomplete="organization" maxlength="120" required /></label>
-        <label>E-mail<input type="email" name="email" autocomplete="email" maxlength="160" required /></label>
-        <label>Téléphone <small>(facultatif)</small><input type="tel" name="telephone" autocomplete="tel" maxlength="30" /></label>
-        <label class="large">Votre projet
+        <label><span data-t="nom">Votre nom</span><input type="text" name="nom" autocomplete="name" maxlength="100" required /></label>
+        <label><span data-t="commerce">Votre commerce</span><input type="text" name="commerce" autocomplete="organization" maxlength="120" required /></label>
+        <label><span data-t="email">E-mail</span><input type="email" name="email" autocomplete="email" maxlength="160" required /></label>
+        <label><span data-t="telephone">Téléphone</span> <small data-t="facultatif">(facultatif)</small><input type="tel" name="telephone" autocomplete="tel" maxlength="30" /></label>
+        <label class="large"><span data-t="projet">Votre projet</span>
           <select name="projet">
-            <option>Conseiller en vente &amp; Personal Shopper</option><option>Coiffure &amp; visagisme</option><option>Optique &amp; lunetterie</option>
-            <option>Mode &amp; prêt-à-porter</option><option>Animations &amp; jeux sur mesure</option><option>Un autre métier</option>
+            <option value="Conseiller en vente &amp; Personal Shopper" data-t="venteTitre">Conseiller en vente &amp; Personal Shopper</option>
+            <option value="Optique &amp; lunetterie" data-t="optiqueTitre">Optique &amp; lunetterie</option>
+            <option value="Coiffure, barbe &amp; visagisme" data-t="coiffureTitre">Coiffure, barbe &amp; visagisme</option>
+            <option value="Mode &amp; prêt-à-porter" data-t="modeTitre">Mode &amp; prêt-à-porter</option>
+            <option value="Animations &amp; jeux sur mesure" data-t="jeuxTitre">Animations &amp; jeux sur mesure</option>
+            <option value="Un autre métier" data-t="autre">Un autre métier</option>
           </select>
         </label>
-        <label class="large">Votre message<textarea name="message" rows="4" maxlength="2000" required></textarea></label>
-        <div class="large envoi"><button class="bouton plein">Envoyer ma demande</button><small>Vos réponses servent uniquement à vous recontacter.</small></div>
+        <label class="large"><span data-t="message">Votre message</span><textarea name="message" rows="4" maxlength="2000" required></textarea></label>
+        <div class="large envoi"><button class="bouton plein" data-t="envoyer">Envoyer ma demande</button><small data-t="usage">Vos réponses servent uniquement à vous recontacter.</small></div>
         <p class="large etat" id="etat" role="status"></p>
       </form>
     </section>
   </main>
 
-  <footer class="bas"><img src="images/a2i-lettres.svg" alt="A²i" width="53" height="48" /><p>Le studio d'Adel &amp; Adel. Deux A, donc un A au carré.</p></footer>
+  <footer class="bas"><img src="images/a2i-lettres.svg" alt="A²i" width="53" height="48" /><p data-t="signature">Le studio d'Adel &amp; Adel. Deux A, donc un A au carré.</p></footer>
 
   <script src="vendor/qrcode-generator-2.0.4.js"></script>
   <script src="qr.js"></script>
+  <script src="a2i-textes.js"></script>
   <script src="a2i.js"></script>
 </body>
 </html>

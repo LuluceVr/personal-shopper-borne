@@ -1907,7 +1907,7 @@
     $("a2i-dialog").showModal();
   }));
   $("a2i-ouvrir").addEventListener("click", () => {
-    $("a2i-page").src = "/a2i.html?borne=1";
+    $("a2i-page").src = `/a2i.html?borne=1&lang=${langue}`;
     $("a2i-page").classList.remove("hidden");
     $("a2i-carte").classList.add("hidden");
   });

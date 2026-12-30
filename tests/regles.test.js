@@ -5,7 +5,9 @@ import { lireNumeros, verifierReponse, poppersInterdits, filtrerLubrifiants, pro
 import { alterner } from "../netlify/lib/catalogue.js";
 import { champsFiables } from "../netlify/functions/fiche.js";
 import "../public/csv.js";
+import { existsSync, readFileSync } from "node:fs";
 import "../public/textes.js";
+import "../public/a2i-textes.js";
 
 test("numéros : séparateurs, plages et messages ordinaires", () => {
   assert.deepEqual(lireNumeros("le 2"), [2]);
@@ -77,6 +79,20 @@ test("textes : les trois langues ont les mêmes clés et les mêmes variables", 
     typeof v === "string" ? [`${base}${k} ${(v.match(/\{\w+\}/g) || []).sort().join()}`] : plat(v, `${base}${k}.`));
   assert.deepEqual(plat(TEXTES.en), plat(TEXTES.fr));
   assert.deepEqual(plat(TEXTES.es), plat(TEXTES.fr));
+});
+
+test("page A²i : mêmes clés dans les trois langues, français identique au HTML, une image par style", () => {
+  const plat = (o, base = "") => Object.entries(o).flatMap(([k, v]) => typeof v === "string" ? [`${base}${k}`] : plat(v, `${base}${k}.`));
+  const { fr, en, es } = TEXTES_A2I;
+  assert.deepEqual(plat(en), plat(fr));
+  assert.deepEqual(plat(es), plat(fr));
+  const page = readFileSync(new URL("../public/a2i.html", import.meta.url), "utf8");
+  const textes = [...page.matchAll(/data-t="(\w+)">([^<]*)</g)], attributs = [...page.matchAll(/data-t-(?:label|alt)="(\w+)" (?:aria-label|alt)="([^"]*)"/g)];
+  assert.equal(textes.length + attributs.length, page.match(/ data-t(-\w+)?="/g).length);
+  for (const [, cle, texte] of [...textes, ...attributs]) assert.equal(nettoyer(texte), fr[cle], cle);
+  for (const [metier, styles] of Object.entries(fr.essais)) {
+    for (const nom of [...Object.keys(styles), "vignettes"]) assert.ok(existsSync(new URL(`../public/images/metiers/${metier}-${nom}.webp`, import.meta.url)), `${metier}-${nom}`);
+  }
 });
 
 test("CSV : guillemets, virgules, retours à la ligne, BOM", () => {

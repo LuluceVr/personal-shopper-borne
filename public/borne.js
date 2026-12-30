@@ -41,10 +41,10 @@
   const NIVEAUX = TEXTES.fr.niveaux;
 
   const SPRITES = {
-    repos: "images/professeur-repos.jpg",
-    parole: "images/professeur-parole.jpg",
-    reflexion: "images/professeur-reflexion.jpg",
-    clindoeil: "images/professeur-clindoeil.jpg"
+    repos: "images/professeur-repos.webp",
+    parole: "images/professeur-parole.webp",
+    reflexion: "images/professeur-reflexion.webp",
+    clindoeil: "images/professeur-clindoeil.webp"
   };
   /* Références conservées : sinon le navigateur peut libérer les images et la bouche prend du retard */
   const spritesPrecharges = Object.values(SPRITES).map((src) => Object.assign(new Image(), { src }));
@@ -94,6 +94,18 @@
   /* Photo réduite par le CDN d'images ; si la réduction échoue, la photo d'origine prend le relais. */
   const reduite = (url, cote) => `/.netlify/images?url=${encodeURIComponent(url)}&w=${cote}&h=${cote}&fit=contain&q=78`;
 
+  /* Une seule tentative de secours : une photo introuvable ne doit pas être redemandée sans fin. */
+  function photoReduite(img, url, cote, surEchec) {
+    let secours = false;
+    img.decoding = "async";
+    img.addEventListener("error", () => {
+      if (secours) { surEchec(); return; }
+      secours = true;
+      img.src = url;
+    });
+    img.src = reduite(url, cote);
+  }
+
   let minuterieToast;
   function toast(message, nomIcone) {
     $("toast").replaceChildren(message, ...(nomIcone ? [icone(nomIcone)] : []));
@@ -112,6 +124,7 @@
     document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === section)));
     document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${nom}`));
     if (nom === "catalogue") ouvrirCatalogue();
+    if (nom === "panier" && etat.panier.size) afficherQrBon();
   }
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => ouvrirOnglet(t.dataset.tab)));
 
@@ -426,7 +439,7 @@
     $("products-scroll").scrollTop = 0;
   }
 
-  function poserPhoto(cadre, p) {
+  function poserPhoto(cadre, p, cote = 480) {
     cadre.classList.remove("no-photo");
     const sansPhoto = () => {
       cadre.classList.add("no-photo");
@@ -437,11 +450,8 @@
     const img = el("img");
     img.alt = `${p.marque} ${p.modele}`;
     img.referrerPolicy = "no-referrer";
-    img.addEventListener("error", () => {
-      if (img.src !== p.url_image) img.src = p.url_image;
-      else if (img.isConnected) sansPhoto();
-    });
-    img.src = reduite(p.url_image, 480);
+    if (cote < 480) img.loading = "lazy";
+    photoReduite(img, p.url_image, cote, () => { if (img.isConnected) sansPhoto(); });
     cadre.prepend(img);
   }
 
@@ -457,12 +467,11 @@
 
   function carteProduit(p, { numero, silencieux = false, role, remplacer } = {}) {
     const carte = el("article", "product-card");
-    if (numero) carte.style.animationDelay = `${Math.min(numero, 10) * 50}ms`;
     /* Seules la photo et la marque ouvrent une fenêtre : le reste de la carte ne réagit pas au toucher. */
     const photo = el("button", "product-photo");
     photo.type = "button";
     photo.setAttribute("aria-label", `${txt("voirFiche")} : ${p.marque} ${p.modele}`);
-    poserPhoto(photo, p);
+    poserPhoto(photo, p, 360);
     photo.append(el("span", "voir-fiche", txt("voirFiche")));
     photo.addEventListener("click", () => ouvrirFiche(p, { silencieux }));
 
@@ -570,14 +579,12 @@
     img.alt = "";
     img.draggable = false;
     img.referrerPolicy = "no-referrer";
-    img.addEventListener("error", () => {
-      if (img.src !== p.url_image) { img.src = p.url_image; return; } /* réduction impossible : photo d'origine */
+    photoReduite(img, p.url_image, 240, () => {
       if (!bandeProduits.includes(p)) return;
       bandeProduits = bandeProduits.filter((x) => x !== p); /* photo introuvable : l'article quitte la bande */
       if (bandeProduits.length) remplirPiste();
       else $("bande").classList.add("hidden");
     });
-    img.src = reduite(p.url_image, 300);
     photo.append(img);
     b.append(photo, el("span", "vignette-nom", nomCourt(p)), el("span", "vignette-prix", prix));
     b.addEventListener("click", () => { if (!aGlisse) ouvrirFiche(p); });
@@ -609,22 +616,30 @@
   }
   new ResizeObserver(mesurerBande).observe(fenetre);
 
-  let derniereImage = 0;
-  function defiler(maintenant) {
+  /* Un seul métronome pour la bande et le flottement du vendeur, à 30 images par seconde : l'œil n'y perd rien
+     et la tablette travaille deux fois moins. Sous le doigt, la bande suit à pleine vitesse. */
+  const PAS_IMAGE_MS = 32;
+  let derniereImage = 0, posee = null; /* posee : position déjà appliquée à la bande */
+  function animer(maintenant) {
+    requestAnimationFrame(animer);
+    const auDoigt = glisse || Math.abs(elan) > 1;
+    if (!auDoigt && maintenant - derniereImage < PAS_IMAGE_MS) return;
     const dt = Math.min(0.05, (maintenant - derniereImage) / 1000);
     derniereImage = maintenant;
-    if (largeurLot) {
-      if (!glisse) {
-        elan *= Math.exp(-3.5 * dt);
-        const enPause = survol || mouvementReduit.matches || document.querySelector("dialog[open]") || piste.querySelector(":focus-visible");
-        decalage += (elan + (enPause ? 0 : VITESSE_BANDE)) * dt;
-      }
-      decalage = ((decalage % largeurLot) + largeurLot) % largeurLot;
-      piste.style.transform = `translate3d(${-decalage}px, 0, 0)`;
+    const fige = mouvementReduit.matches || document.querySelector("dialog[open]");
+    if (!fige && avatar.classList.contains("state-idle")) {
+      avatar.style.translate = `0 ${(3.5 * (Math.cos((maintenant * 2 * Math.PI) / 3600) - 1)).toFixed(1)}px`;
     }
-    requestAnimationFrame(defiler);
+    if (!largeurLot) return; /* bande masquée */
+    if (!glisse) {
+      elan *= Math.exp(-3.5 * dt);
+      const enPause = fige || survol || piste.querySelector(":focus-visible");
+      decalage += (elan + (enPause ? 0 : VITESSE_BANDE)) * dt;
+    }
+    decalage = ((decalage % largeurLot) + largeurLot) % largeurLot;
+    if (decalage !== posee) piste.style.transform = `translate3d(${-(posee = decalage)}px, 0, 0)`;
   }
-  requestAnimationFrame(defiler);
+  requestAnimationFrame(animer);
 
   /* Au doigt : on attrape la bande, elle garde un peu d'élan, puis reprend son défilement */
   fenetre.addEventListener("pointerdown", (e) => {
@@ -929,9 +944,8 @@
 
   function medailles(cles, noms, choisi, surChoix) {
     const grille = el("div", `medailles medailles-${cles.length}`);
-    grille.append(...cles.map((cle, i) => {
+    grille.append(...cles.map((cle) => {
       const b = el("button", "medaille");
-      b.style.animationDelay = `${i * 55}ms`;
       b.setAttribute("aria-pressed", String(choisi === cle));
       const dessin = el("span", "medaillon");
       dessin.innerHTML = ORNEMENTS.medaillon(cle);
@@ -1123,7 +1137,7 @@
   /* ================= CUPIDON ET SON PARCHEMIN ================= */
   /* La photo s'enroule, le Cupidon l'emporte en arc jusqu'au panier. Seuls transform et opacity sont animés. */
   const DUREE_VOL = 850;
-  const cupidon = Object.assign(new Image(), { src: "images/cupidon.svg" });
+  const cupidon = Object.assign(new Image(), { src: "images/cupidon.webp" });
 
   function accueillirAuPanier() {
     afficherCompteur();
@@ -1171,8 +1185,8 @@
       return { transform: `${place(point(e), T)} scale(${(sens * taille).toFixed(3)}, ${taille.toFixed(3)}) rotate(${(-12 + 16 * e).toFixed(1)}deg)`, opacity: t === 0 ? 0 : t === 1 ? 0.2 : 1 };
     }), { duration: DUREE_VOL - 190, delay: 190, fill: "both" });
 
-    const trainee = Array.from({ length: 16 }, (_, i) => {
-      const t = (i + 1) / 17, { x, y } = point(t * t * (3 - 2 * t));
+    const trainee = Array.from({ length: vol.childElementCount ? 0 : 7 }, (_, i) => { /* une seule traînée à la fois */
+      const t = (i + 1) / 8, { x, y } = point(t * t * (3 - 2 * t));
       const etoile = el("i");
       const ecart = (i % 3 - 1) * 13, taille = 0.5 + (i % 4) * 0.22;
       const pose = `translate3d(${(x - 9).toFixed(1)}px, ${(y - 9 + ecart).toFixed(1)}px, 0)`;
@@ -1264,8 +1278,7 @@
         const img = el("img");
         img.alt = "";
         img.referrerPolicy = "no-referrer";
-        img.addEventListener("error", () => { if (img.src !== p.url_image) img.src = p.url_image; else img.remove(); });
-        img.src = reduite(p.url_image, 120);
+        photoReduite(img, p.url_image, 120, () => img.remove());
         lien.append(img);
       }
       const nom = el("span", "");
@@ -1280,7 +1293,7 @@
     $("cart-warning").replaceChildren(...(avertissement ? [icone("attention"), txt("poppers")] : []));
     $("cart-warning").classList.toggle("hidden", !avertissement);
     $("cart-total").textContent = euros(totalPanier());
-    afficherQrBon();
+    if (ongletCourant === "panier") afficherQrBon(); /* ailleurs, il est dessiné à l'ouverture du panier */
   }
 
   /* ================= LE CONSEILLER RÉAGIT AU PANIER ================= */

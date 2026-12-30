@@ -52,23 +52,22 @@
   const POINTE = '<path d="M0-106 5.500-90 0-74-5.500-90Z" fill="url(#or-boule)" stroke="#8a5f1f" stroke-width=".8"/>';
   const medaillon = (nom) => `<svg viewBox="-110 -110 220 220" aria-hidden="true">
 <circle r="84" fill="url(#nuit-medaillon)"/><circle r="85" fill="none" stroke="${OR}" stroke-width="5"/><circle r="77" fill="none" stroke="#d9b566" stroke-width="1.200" stroke-opacity=".7"/>
-<g stroke="#e9c878" stroke-width="1.600">${serie(48, (i) => { const [a, b] = polaire(78, i * 7.5), [c, d] = polaire(i % 4 ? 80.5 : 82.500, i * 7.5); return `<path d="M${a} ${b}L${c} ${d}"/>`; })}</g>
+<path stroke="#e9c878" stroke-width="1.600" d="${serie(48, (i) => { const [a, b] = polaire(78, i * 7.5), [c, d] = polaire(i % 4 ? 80.5 : 82.500, i * 7.5); return `M${a} ${b}L${c} ${d}`; })}"/>
 ${serie(4, (i) => `<g transform="rotate(${i * 90})">${POINTE}</g>`)}
 ${MOTIFS[nom]()}
 ${etoile(-82, -74, 0.9)}${etoile(84, -72, 0.7)}${etoile(-86, 72, 0.6)}${etoile(82, 76, 0.9)}</svg>`;
 
   /* ================= CADRAN DU BUDGET ================= */
   const VOLUTE = '<path d="M-15-162c5-9 13-6 12 0-1 4-6 4-7 0M15-162c-5-9-13-6-12 0 1 4 6 4 7 0M0-172v5M-9-150c4-4 14-4 18 0" fill="none" stroke="#6f4a16" stroke-width="1.700" stroke-linecap="round"/>';
-  const cadran = () => `<svg class="cadran" viewBox="-306 -248 612 452" aria-hidden="true">
+  const calque = (classe, contenu) => `<svg class="${classe}" viewBox="-306 -248 612 452">${contenu}</svg>`;
+  const cadran = () => `<div class="cadran" aria-hidden="true">${calque("socle", `
 <defs><clipPath id="coeur"><circle r="112"/></clipPath></defs>
 <g stroke="#8d78cf" fill="none" stroke-opacity=".35"><circle r="240"/><path d="M-300 0H-244M244 0H300M-212-212-172-172M212-212 172-172"/></g>
 <g class="graduations">${serie(65, (i) => { const g = i * 3.75 - 120, long = i % 8 === 0; const [a, b] = polaire(194, g), [c, d] = polaire(long ? 208 : i % 4 ? 199 : 203, g); return `<path d="M${a} ${b}L${c} ${d}" stroke="${long ? "#ffe9ae" : "#a98b57"}" stroke-width="${long ? 3 : 1.400}" stroke-linecap="round"/>`; })}</g>
-<g class="reperes"></g>
-<g class="couronne">
+<g class="reperes"></g>`)}${calque("couronne", `
 <circle r="188" fill="#5d3d12"/><circle r="186" fill="url(#or-metal)"/><circle r="177" fill="none" stroke="#6f4a16" stroke-width="1.500"/><circle r="172" fill="url(#or-anneau)" stroke="#fff0bd" stroke-opacity=".5"/>
 ${serie(12, (i) => `<g transform="rotate(${i * 30})"><rect x="-2.800" y="-170" width="5.600" height="24" rx="2.800" fill="#fff6d2" stroke="#ffce62" stroke-width="2"/></g><g transform="rotate(${i * 30 + 15})">${VOLUTE}</g>`)}
-<circle r="138" fill="#3a2409"/>${serie(72, (i) => `<rect x="-2.200" y="-138" width="4.400" height="8" fill="#c79843" transform="rotate(${i * 5})"/>`)}
-</g>
+<circle r="138" fill="#3a2409"/>${serie(72, (i) => `<rect x="-2.200" y="-138" width="4.400" height="8" fill="#c79843" transform="rotate(${i * 5})"/>`)}`)}${calque("coeur", `
 <circle r="124" fill="none" stroke="#ffbf4a" stroke-opacity=".28" stroke-width="16"/><circle r="124" fill="none" stroke="#ffd98a" stroke-width="7"/><circle r="124" fill="none" stroke="#fff8e0" stroke-width="2.500"/>
 <circle r="118" fill="url(#nuit-medaillon)"/>
 <g clip-path="url(#coeur)" opacity=".6">${place(74, -74, engrenage(30, 14))}${place(-66, 82, engrenage(34, 15))}${place(-104, -22, engrenage(22, 11))}${place(88, 58, engrenage(20, 10))}</g>
@@ -76,9 +75,7 @@ ${constellation([[-72, -40], [-54, -66], [-30, -58], [-12, -82]], 0.38)}${conste
 <circle r="104" fill="none" stroke="#d9b566" stroke-opacity=".6"/>
 ${serie(8, (i) => `<path d="M0-116 4-104 0-92-4-104Z" fill="url(#or-boule)" transform="rotate(${i * 45})"/>`)}
 ${etoile(0, -52, 1.2)}<path d="M-54-36H-14M14-36H54M-54 50H-14M14 50H54" stroke="#d9b566" stroke-width="1"/>
-<text class="valeur" y="18"></text><text class="legende-budget" y="40"></text>
-<g class="aiguille"><path d="M0-118 6-136H-6Z" fill="url(#or-boule)"/><circle cy="-158" r="27" fill="#3a2409" fill-opacity=".6"/>${place(0, -158, `<g stroke="#4a2e0a" stroke-width="1.200">${soleil(18)}</g>`)}<circle cy="-160" r="40" fill="transparent"/></g>
-</svg>`;
+<text class="valeur" y="18"></text><text class="legende-budget" y="40"></text>`)}${calque("aiguille", `<path d="M0-118 6-136H-6Z" fill="url(#or-boule)"/><circle cy="-158" r="27" fill="#3a2409" fill-opacity=".6"/>${place(0, -158, `<g stroke="#4a2e0a" stroke-width="1.200">${soleil(18)}</g>`)}`)}</div>`;
 
   racine.ORNEMENTS = { medaillon, cadran, polaire, motifs: Object.keys(MOTIFS) };
 })(globalThis);

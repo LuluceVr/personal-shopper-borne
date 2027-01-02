@@ -117,8 +117,21 @@ export function montantsDans(texte) {
 
 export function ajouterSecurite(reponse, langue) {
   const texte = texteSecurite(langue);
-  return reponse.includes(texte) ? reponse : `${reponse}\n\n${texte}`;
+  return reponse.includes(texte) ? reponse : [reponse, texte].filter(Boolean).join("\n\n");
 }
+
+/* Le rappel n'est donné qu'une fois par échange, même si le client change de langue entre-temps. */
+const RAPPELS = Object.values(SECURITE);
+export const rappelDejaDonne = (history) => history.some((m) =>
+  m?.role === "assistant" && typeof m.content === "string" && RAPPELS.some((r) => m.content.includes(r)));
+/* L'IA ne relit pas le rappel dans l'historique : elle serait tentée de le recopier. */
+export const sansRappel = (texte) => RAPPELS.reduce((t, r) => t.replace(r, ""), texte).trim() || texte;
+
+/* Le client parle lui-même de poppers : le mot, une molécule, une marque du rayon, ou une recherche qui ne porte que sur lui.
+   Une demande large (« une soirée coquine ») dont le routeur tire aussi ce rayon n'en est pas une. */
+export const demandePoppers = (message, { intention, recherches }) =>
+  parleDePoppers(message) || /\b(hex|prop|pent|am)yle?\b/i.test(message) || intention === "poppers_general" ||
+  recherches.some((r) => r.rayon === "poppers" && (r.marque || recherches.length === 1));
 
 export function produitPublic(p) {
   return {

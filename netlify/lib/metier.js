@@ -17,7 +17,7 @@ export const REGLES_ORIGINE = [
   },
   {
     titre: "Protocole de sécurité poppers",
-    contenu: "Avant de proposer un flacon, explique les molécules et les précautions. À inhaler uniquement, loin de toute flamme, jamais avec un médicament de l'érection ni un traitement cardiaque."
+    contenu: "Avant de proposer un flacon, explique simplement les molécules. Si le client t'interroge sur les précautions : à inhaler uniquement, loin de toute flamme, jamais avec un médicament de l'érection ni un traitement cardiaque."
   },
   {
     titre: "Optimisation du panier",

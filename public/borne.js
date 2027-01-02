@@ -1240,6 +1240,8 @@
   const totalPanier = () =>
     [...etat.panier.values()].reduce((s, l) => s + enCentimes(l.produit.prix_conseille_eur) * l.quantite, 0);
 
+  const flaconAuPanier = () => [...etat.panier.values()].some((l) => l.produit.avertissement);
+
   /* SKU exacts, quantités, libellés et total : lisible par n'importe quel lecteur, sans réseau. */
   function pagesBon() {
     const sansAccent = (t) => t.normalize("NFD").replace(/\p{M}/gu, "");
@@ -1327,7 +1329,7 @@
         el("span", "num", euros(enCentimes(p.prix_conseille_eur) * l.quantite)));
       return li;
     }));
-    const avertissement = lignes.some((l) => l.produit.avertissement);
+    const avertissement = flaconAuPanier();
     $("cart-warning").replaceChildren(...(avertissement ? [icone("attention"), txt("poppers")] : []));
     $("cart-warning").classList.toggle("hidden", !avertissement);
     $("cart-total").textContent = euros(totalPanier());
@@ -1458,8 +1460,10 @@
 
   /* Le serveur garde la lettre 30 jours et rend une adresse courte : le QR code reste aéré, le texte est intégral.
      Sans réseau, le texte complet part dans des QR codes numérotés. */
-  async function emporter(bouton, contenu, texte) {
+  async function emporter(bouton, contenu, brut) {
     const { signal } = session;
+    /* Comme sur la lettre en ligne : la mention de précaution suit le panier, pas le texte. */
+    const texte = [brut.split("\n").filter((l) => !l.startsWith("⚠️")).join("\n").trim(), ...(flaconAuPanier() ? [`⚠️ ${txt("poppers")}`] : [])].join("\n\n");
     bouton.disabled = true;
     toast(txt("lettreAttente"));
     try {
@@ -1627,9 +1631,8 @@
   $("btn-next-level").addEventListener("click", () => { rebond(); allerNiveau(niveauSuivant()); });
   $("btn-test-restart").addEventListener("click", ouvrirTest);
   $("btn-basket-qr").addEventListener("click", () => {
-    const avertissements = etat.idees.some((i) => i.avertissement) ? [txt("poppers")] : [];
     emporter($("btn-basket-qr"), { idees: etat.idees.map((i) => i.id) },
-      [...etat.idees.map((idee, i) => `${i + 1}. ${idee.texte}`), ...avertissements].join("\n"));
+      etat.idees.map((idee, i) => `${i + 1}. ${idee.texte}`).join("\n"));
   });
   $("btn-basket-products").addEventListener("click", () => envoyer(
     `${txt("ideesMessage")}\n${etat.idees.map((i) => `- ${i.texte.slice(0, 300)}`).join("\n")}`));

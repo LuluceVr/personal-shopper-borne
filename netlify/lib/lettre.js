@@ -143,6 +143,8 @@ const vignette = (url) => `/.netlify/images?url=${encodeURIComponent(url)}&w=240
 export function pageLettre(lettre, code, page) {
   const { langue } = lettre;
   const t = TEXTES[langue] || TEXTES.fr;
+  /* La mention de précaution dépend du seul panier : sans flacon, elle n'apparaît nulle part, même citée dans le texte. */
+  const avecFlacon = lettre.articles.some((a) => a.poppers);
   const numero = `<p class="folio">${t.page.replace("{i}", page)}</p>`;
   if (page === 1) {
     const { titre, paragraphes, precautions } = decouper(lettre.texte);
@@ -155,7 +157,7 @@ export function pageLettre(lettre, code, page) {
       corps: `<main class="feuille">${cadre}
 <h1>${echapper(grand)}</h1>
 <div class="manuscrit">${corps}</div>
-${precautions.map((p) => `<p class="precautions">${echapper(p)}</p>`).join("")}
+${(avecFlacon ? precautions : []).map((p) => `<p class="precautions">${echapper(p)}</p>`).join("")}
 <p class="paraphe">${echapper(t.signature)}</p>
 ${numero}</main>
 <nav><a class="tourner" href="/s/${code}/articles">${t.vers}<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 24h33M28 11.500 40.500 24 28 36.500"/></svg></a></nav>`
@@ -170,7 +172,7 @@ ${numero}</main>
     corps: `<main class="feuille">${cadre}
 <h1>${t.articles}</h1>
 ${articles ? `<ul class="objets">${articles}</ul>` : `<p class="vide">${t.sansArticle}</p>`}
-${lettre.articles.some((a) => a.poppers) ? `<p class="precautions">${echapper(langue === "fr" ? AVERTISSEMENT_POPPERS : texteSecurite(langue).replace(/^⚠️\s*/u, ""))}</p>` : ""}
+${avecFlacon ? `<p class="precautions">${echapper(langue === "fr" ? AVERTISSEMENT_POPPERS : texteSecurite(langue).replace(/^⚠️\s*/u, ""))}</p>` : ""}
 <section class="mot"><blockquote>${echapper(t.mots[lettre.mot % t.mots.length])}</blockquote>${sceau(t)}</section>
 ${numero}</main>
 <nav><a class="tourner" href="/s/${code}"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M41 24H8M20 11.500 7.500 24 20 36.500"/></svg>${t.retour}</a></nav>

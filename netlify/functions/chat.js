@@ -6,8 +6,8 @@ import { signer } from "../lib/lettre.js";
 import { chargerMetier, MODELE_DEFAUT } from "../lib/metier.js";
 import { intentionsDe, promptRouteur, promptVendeur, rayonsDe } from "../lib/prompts.js";
 import {
-  ajouterSecurite, estPoppers, filtrerLubrifiants, lireLangue, lireNumeros, montantsDans, parleDePoppers, poppersInterdits,
-  produitPublic, texteAjout, texteComposition, texteLimite, texteRefusPoppers, texteRien, texteSelection, verifierReponse
+  ajouterSecurite, demandePoppers, estPoppers, filtrerLubrifiants, lireLangue, lireNumeros, montantsDans, parleDePoppers,
+  poppersInterdits, produitPublic, rappelDejaDonne, sansRappel, texteAjout, texteComposition, texteLimite, texteRefusPoppers, texteRien, texteSelection, verifierReponse
 } from "../lib/regles.js";
 import { lireIntrouvables } from "../lib/statistiques.js";
 import { lireAVoixHaute } from "../lib/voix.js";
@@ -98,6 +98,8 @@ function lireDemande(corps) {
     message: evenement ? "" : message,
     evenement,
     history,
+    /* lu dans l'échange entier, avant que les messages anciens ou longs ne soient coupés */
+    rappelDonne: rappelDejaDonne(Array.isArray(corps.history) ? corps.history : []),
     panier,
     affiches: listeSku(corps.shown, 10),       /* dernière liste à l'écran, dans l'ordre */
     dejaProposes: listeSku(corps.seen, 200),
@@ -242,8 +244,11 @@ async function repondre(demande, metier) {
     plan.recherches = [{ rayon: "poppers", requete: `poppers nitrite flacon ${message}`, marque: null }];
   }
 
-  const sujetPoppers = parleDePoppers(message) || intention === "poppers_general" ||
-    plan.recherches.some((r) => r.rayon === "poppers");
+  /* Au panier, seul l'ajout d'un flacon compte : ni son retrait, ni un autre article touché à côté de lui. */
+  const flaconAjoute = !!evenement?.some((c) => c.apres > c.avant && connus.has(c.sku_base) && estPoppers(connus.get(c.sku_base)));
+  const sujetPoppers = evenement ? flaconAjoute
+    : parleDePoppers(message) || intention === "poppers_general" || plan.recherches.some((r) => r.rayon === "poppers");
+  const clientConcerne = evenement ? flaconAjoute : demandePoppers(message, { intention, recherches: plan.recherches });
 
   /* « Composez-moi un panier à 200 € » : le serveur compose au plus près du plafond, l'IA ne fait que présenter. */
   const compose = metier.origine && plan.budget_panier && !evenement && !sujetPoppers && ["produit", "univers"].includes(intention)
@@ -336,7 +341,7 @@ async function repondre(demande, metier) {
       schema: SCHEMA_VENDEUR,
       messages: [
         { role: "system", content: `${promptVendeur(metier)}\n\n${contexte}` },
-        ...history.slice(-12),
+        ...history.slice(-12).map((m) => (m.role === "assistant" ? { ...m, content: sansRappel(m.content) } : m)),
         /* Le choix est déjà résolu : on nomme l'article plutôt que de laisser l'IA réinterpréter « le 2 ». */
         { role: "user", content: ajouts.length ? `${message}\n(→ ${ajouts.map(nomCourt).join(" ; ")})` : message }
       ]
@@ -363,8 +368,9 @@ async function repondre(demande, metier) {
   if (limites.length) reply = [texteLimite(langue, limites.map(nomCourt)), reply].filter(Boolean).join("\n\n");
   if (!evenement) reply ||= texteSelection(langue);
 
-  /* Garde-fou 5 : précautions poppers ajoutées automatiquement. */
-  if (sujetPoppers || parleDePoppers(reply) || [...produits, ...ajouts].some(estPoppers)) {
+  /* Garde-fou 5 : précautions poppers ajoutées automatiquement, une seule fois par échange, quand le client
+     pose une question sur les poppers ou met un flacon au panier. */
+  if (!demande.rappelDonne && (clientConcerne || ajouts.some(estPoppers))) {
     reply = ajouterSecurite(reply, langue);
   }
 

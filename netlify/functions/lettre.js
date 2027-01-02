@@ -1,13 +1,13 @@
 import { getStore } from "@netlify/blobs";
 import { supabase, json, nettoyer, ErreurPublique } from "../lib/commun.js";
 import { produitsParSku } from "../lib/catalogue.js";
-import { estPoppers, lireLangue, nomLisible, parleDePoppers, texteSecurite } from "../lib/regles.js";
+import { estPoppers, lireLangue, nomLisible } from "../lib/regles.js";
 import { articleLettre, COFFRE, nombreMots, nouveauCode, signatureValide } from "../lib/lettre.js";
 
 /* Enregistre la lettre que le client emporte et rend son adresse courte, que la borne dessine en QR code.
    Seuls un texte signé par le conseiller et des idées lues dans la base peuvent être publiés. */
 
-async function lireTexte(corps, langue) {
+async function lireTexte(corps) {
   if (corps.scenario) {
     const { texte, signature } = corps.scenario;
     if (typeof texte !== "string" || !texte || texte.length > 20000 || !signatureValide(texte, signature)) {
@@ -21,7 +21,6 @@ async function lireTexte(corps, langue) {
   const parId = new Map(data.map((i) => [String(i.id), nettoyer(i.texte)]));
   const idees = ids.map((id) => parId.get(id)).filter(Boolean).map((t) => t.replace(/\s*\n+\s*/g, " "));
   if (!idees.length) throw new ErreurPublique("Idées introuvables.", 404);
-  if (idees.some(parleDePoppers)) idees.push(texteSecurite(langue));
   return { genre: "idees", texte: idees.join("\n") };
 }
 
@@ -32,7 +31,7 @@ export default async (req) => {
     const langue = lireLangue(corps.langue);
     const lignes = (Array.isArray(corps.articles) ? corps.articles : [])
       .filter((l) => typeof l?.sku_base === "string" && l.sku_base && l.sku_base.length <= 80).slice(0, 50);
-    const [contenu, produits] = await Promise.all([lireTexte(corps, langue), produitsParSku(lignes.map((l) => l.sku_base))]);
+    const [contenu, produits] = await Promise.all([lireTexte(corps), produitsParSku(lignes.map((l) => l.sku_base))]);
     const articles = lignes.filter((l) => produits.has(l.sku_base)).map((l) => {
       const p = produits.get(l.sku_base);
       return articleLettre(p, Math.min(99, Math.max(1, Math.trunc(l.quantite) || 1)), nomLisible(p), estPoppers(p));
